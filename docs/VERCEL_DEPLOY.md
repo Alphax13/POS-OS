@@ -22,7 +22,7 @@ PIN ถูกเก็บเป็น salted hash ไม่มี PIN เริ�
 
 ## แก้ข้อผิดพลาด Backend ของร้าน
 
-การตรวจ URL `/exec` ของร้านพบ `GATEWAY_NOT_CONFIGURED`: Script Properties ของ Apps Script project ที่ Deploy นี้ยังไม่มี `API_SHARED_SECRET` หรือค่าสั้นกว่า 32 ตัว ไม่ใช่ PIN/รหัสผ่านของผู้ใช้ผิด
+หากได้รับ `GATEWAY_NOT_CONFIGURED` หรือ `GAS_SECRET_NOT_CONFIGURED`: Script Properties ของ Apps Script project ที่ Deploy ยังไม่มี `API_SHARED_SECRET` หรือค่าสั้นกว่า 32 ตัว ไม่ใช่ PIN/รหัสผ่านของผู้ใช้ผิด การตรวจล่าสุดของร้านเชื่อม Backend ผ่านแล้ว และคำขอที่ไม่มี Session ถูกปฏิเสธตามปกติ
 
 ตั้ง `API_SHARED_SECRET` ใน **Project Settings → Script Properties** (ไม่ใช่ User Properties) ให้ตรงกับ Vercel ค่าอยู่หลัง `API_SHARED_SECRET=` ใน .env.local บนเครื่องนี้ หรือเลือกค่าใหม่อย่างน้อย 32 ตัวแล้วตั้งทั้งสองฝั่ง คัดลอกเฉพาะค่า ไม่ใส่ชื่อคีย์ เครื่องหมายคำพูด หรือช่องว่างปิดท้าย
 
@@ -74,6 +74,8 @@ git push -u origin main
 5. Output Directory: `dist`
 6. Install Command: ค่าเริ่มต้น `npm install` (ไม่มี runtime npm dependency เพิ่ม)
 
+package.json ล็อก Node.js เป็น `24.x` เพื่อไม่ให้อัปเกรดข้าม major อัตโนมัติ หาก Project Settings มี Node.js Version ให้เลือก 24.x เช่นกัน คำเตือน npm เรื่อง `cache-dir` ไม่ได้มาจากไฟล์ .npmrc ใน repository นี้ ให้ตรวจ Environment Variables/การตั้งค่า Build ของ Vercel ว่ามี `npm_config_cache_dir` หรือ `NPM_CONFIG_CACHE_DIR` ที่เพิ่มไว้เองหรือไม่ ถ้ามีให้ใช้ชื่อ config ที่ npm รองรับคือ `npm_config_cache` แทน คำเตือนนี้แยกจากการเชื่อมต่อ Apps Script
+
 vercel.json กำหนด API region เป็น Singapore (`sin1`) ไว้สำหรับผู้ใช้ในไทย ส่วน static assets กระจายผ่าน CDN ตามปกติ ความเร็วรวมยังต้องวัดกับ Apps Script จริง ดู [Vercel Regions](https://vercel.com/docs/regions)
 
 7. เพิ่ม Environment Variables สำหรับ Production และ Preview ที่ต้องการใช้:
@@ -124,4 +126,4 @@ Session, บิลค้าง และประวัติขายบ่อ�
 
 ## ขอบเขตที่ทำแล้ว
 
-ซอร์สอยู่บน GitHub branch main และเว็บ Vercel ของร้านออนไลน์แล้ว การตรวจ Backend จริงด้วยคำขออ่านข้อมูลที่ไม่มี Session พบ GATEWAY_NOT_CONFIGURED โดยไม่มีการใช้รหัสร้านหรือเขียนข้อมูลสินค้า/ขาย **ยังไม่ได้อัปเดต Code.gs, ตั้ง INITIAL_OWNER_PIN หรือใส่ API_SHARED_SECRET ในบัญชี Google ของร้าน** ต้องทำขั้นตอน V1.2 ด้านบนก่อนใช้ PIN ร้านจริง ไม่ต้องส่ง PIN หรือ Secret ทางแชต
+ซอร์สอยู่บน GitHub branch main และเว็บ Vercel ของร้านออนไลน์แล้ว การตรวจ Backend ล่าสุดผ่านลายเซ็นคำขอและได้ข้อผิดพลาด Session ตามปกติสำหรับคำขอที่ไม่มี Session โดยไม่ได้ใช้ PIN ร้านหรือเขียนข้อมูลสินค้า/ขาย เจ้าของร้านเป็นผู้ตั้งค่า Apps Script เอง ผู้ช่วยยังไม่ได้ตรวจการ Login ด้วย PIN จริง ต้องรัน setOwnerPin ให้สำเร็จและทดสอบตาม Checklist

@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## การตั้งค่า Build
+
+- ล็อก Node.js เป็น 24.x แทน >=22 เพื่อลดคำเตือน Vercel และป้องกันการเปลี่ยน major อัตโนมัติ
+- ตรวจ Backend เว็บจริงผ่าน HMAC แล้ว คำขอที่ไม่มี Session ได้รับข้อผิดพลาด Authentication ตามที่ออกแบบไว้ โดยไม่ได้ทดสอบ PIN ร้านจริง
+
 ## 1.2.1 — ฟังก์ชันผู้ดูแลในเมนู Run — 2026-12-12
 
 - เพิ่ม setOwnerPin และ migrateDatabase ที่ไม่มี underscore ปิดท้าย เพื่อเลือกจาก Apps Script editor ได้ โดยคง helper แบบ private ไว้
