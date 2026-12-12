@@ -9,7 +9,7 @@
 - เพิ่ม camera policy แบบ self, CSP และ anti-framing สำหรับหน้า Vercel เพื่อเปิดหน้า Scanner นอก iframe ของ Google
 - เพิ่ม local dev server, Build scripts, vercel.json, .env.example, .gitignore และ lockfile โดยไม่มี production npm dependency เพิ่ม
 - เพิ่ม proxy/gateway/build tests 10 กรณี และเปลี่ยน UI tests ให้ใช้ static Build + HTTP API handler จริง พร้อม security headers และ fixture เฉพาะฝั่ง Google
-- เตรียมคู่มือสำหรับ repository Alphax13/POS-OS และ URL Apps Script ที่ร้านระบุ ยังไม่ได้ push/deploy หรือแก้ project Google จริง
+- ส่งซอร์สขึ้น main ของ repository Alphax13/POS-OS และเตรียมคู่มือสำหรับ URL Apps Script ที่ร้านระบุ ยังไม่ได้ Deploy Vercel หรือแก้ project Google จริง
 
 ### การย้ายใช้งาน
 

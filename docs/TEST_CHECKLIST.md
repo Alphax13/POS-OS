@@ -7,7 +7,8 @@
 - [x] UI tests เปลี่ยนเป็น static Build จริง + HTTP `/api/rpc` handler จริง ไม่มี google.script.run ใช้ fixture แยกเฉพาะฝั่ง Google ไม่อ่านหรือเขียนข้อมูลร้าน
 - [x] ทดสอบ CSP/Permissions Policy ตาม vercel.json บน Chrome headless และอ่านภาพจริงครบ 7 รูปแบบ
 - [x] URL Apps Script ที่ร้านให้ตอบ HTTP 200 เป็น HTML ไม่ได้ใช้รหัสร้านหรือทดสอบ API ที่ยังไม่ได้อัปเดต
-- [ ] Push repository และ Vercel Deployment จริง Build ผ่าน
+- [x] Push repository Alphax13/POS-OS branch main และตรวจ ref บน GitHub ตรงกับ commit ในเครื่อง
+- [ ] Vercel Deployment จริง Build ผ่าน
 - [ ] ตั้ง API_SHARED_SECRET ใน Apps Script และ Vercel ให้ตรงกัน ไม่ส่ง Secret ลง browser/static output/log/GitHub
 - [ ] Owner/Seller เดิม Login จาก Vercel ได้ ข้อมูล Products/Sales เดิมครบ และสิทธิ์ Seller ยังจำกัดเหมือนเดิม
 - [ ] เปิด Vercel โดยตรง Diagnostics แสดง HTTPS: ใช่, iframe: ไม่ใช่ เปิดกล้องและอ่านสินค้าได้จริงบน Android/iPhone
@@ -15,7 +16,7 @@
 - [ ] ยืนยันราคา/stock/ขายพร้อมกัน/บิลค้าง/Retry/ยกเลิกกับชีตทดสอบจริงตามรายการด้านล่าง
 - [ ] จัดการบิลค้างในแท็บ Apps Script เดิมให้จบก่อนย้าย origin และ Login ใหม่บน Vercel
 
-ยังไม่มีการเข้าถึงบัญชี GitHub/Vercel/Apps Script project ของร้านเพื่อ Deploy จึงยังไม่ทำเครื่องหมายผ่านในรายการของระบบจริง
+ส่งซอร์สขึ้น GitHub แล้ว แต่ยังไม่มีการเข้าถึงบัญชี Vercel/Apps Script project ของร้านเพื่อ Deploy จึงยังไม่ทำเครื่องหมายผ่านในรายการของระบบจริง
 
 ## ผลที่ทดสอบได้ในเครื่องพัฒนา
 

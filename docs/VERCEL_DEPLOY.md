@@ -19,7 +19,7 @@ Vercel ต้องการเฉพาะ Code.gs ฝั่ง Backend ไม�
 
 ## 2. นำโค้ดเข้า GitHub
 
-Repository ของร้าน: `https://github.com/Alphax13/POS-OS.git` (ตรวจพบว่ายังว่างขณะเริ่มงาน)
+Repository ของร้าน: `https://github.com/Alphax13/POS-OS.git` ส่งซอร์สขึ้น branch `main` แล้ว สามารถเริ่มที่ขั้นตอน Import เข้า Vercel ได้ คำสั่งด้านล่างเก็บไว้สำหรับการติดตั้งจาก ZIP ในที่อื่นเท่านั้น
 
 อัปโหลดไฟล์ซอร์สจากชุด Vercel ให้โครงสร้าง root มี package.json, vercel.json, api/, scripts/ และไฟล์ HTML ทั้ง 5 ไฟล์ ไฟล์ .gitignore ตั้งให้ไม่ส่ง .env.local, .vercel, dist, node_modules, ZIP และ .bak
 
@@ -45,6 +45,9 @@ git push -u origin main
 4. Build Command: `npm run build`
 5. Output Directory: `dist`
 6. Install Command: ค่าเริ่มต้น `npm install` (ไม่มี runtime npm dependency เพิ่ม)
+
+vercel.json กำหนด API region เป็น Singapore (`sin1`) ไว้สำหรับผู้ใช้ในไทย ส่วน static assets กระจายผ่าน CDN ตามปกติ ความเร็วรวมยังต้องวัดกับ Apps Script จริง ดู [Vercel Regions](https://vercel.com/docs/regions)
+
 7. เพิ่ม Environment Variables สำหรับ Production และ Preview ที่ต้องการใช้:
 
 | ชื่อ | ค่า |
@@ -91,4 +94,4 @@ Session, บิลค้าง และประวัติขายบ่อ�
 
 ## ขอบเขตที่ทำแล้ว
 
-โค้ด Build, API, security headers, gateway, automated tests และไฟล์พร้อม Import ถูกจัดไว้ในเครื่องนี้แล้ว URL Backend ตอบ HTTP 200 เป็นหน้าเว็บเดิมได้ แต่ยังไม่มีการใช้รหัสร้านทดสอบหรืออัปเดต project จริง **ยังไม่ได้ push GitHub / ตั้งค่า Vercel / Deploy หรือใส่ Secret ในบัญชี Google ของร้าน** การทำขั้นตอนเหล่านี้จากผู้ช่วยต้องมีการเชื่อมบัญชีที่เกี่ยวข้องก่อน ไม่ต้องส่ง Secret หรือรหัสผ่านทางแชต
+โค้ด Build, API, security headers, gateway, automated tests และไฟล์พร้อม Import ถูกส่งขึ้น GitHub branch main แล้ว URL Backend ตอบ HTTP 200 เป็นหน้าเว็บเดิมได้ แต่ยังไม่มีการใช้รหัสร้านทดสอบหรืออัปเดต project จริง **ยังไม่ได้ตั้งค่า Vercel / Deploy หรือใส่ Secret ในบัญชี Google ของร้าน** การทำขั้นตอนเหล่านี้จากผู้ช่วยต้องมีการเชื่อมบัญชีที่เกี่ยวข้องก่อน ไม่ต้องส่ง Secret หรือรหัสผ่านทางแชต
