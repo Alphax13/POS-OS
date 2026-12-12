@@ -96,6 +96,6 @@ UI test ใช้ static Build จริง + Vercel handler จริงบน 
 
 ส่งซอร์สขึ้น branch `main` ของ [Alphax13/POS-OS](https://github.com/Alphax13/POS-OS) แล้ว Build และ automated tests ผ่านในเครื่อง รวม UI 1440×1000/390×844 และตัวอ่านภาพจริง แต่ **ยังไม่ได้ Deploy Vercel หรือแก้ Apps Script ในบัญชีร้าน** และยังไม่รับรองกล้อง Android/iPhone จริง ต้องทำตามคู่มือและ Checklist หลัง Deploy
 
-ข้อมูลการติดตั้ง HtmlService เดิมเก็บไว้ที่ [คู่มือเดิม](docs/DEPLOY.md) และ [รายละเอียด V1.1 เดิม](docs/HTMLSERVICE_V1_1.md) หากใช้หน้าจอเดิมด้วย ต้องใส่ Transport.html ใน Apps Script เพิ่มจาก HTML 4 ไฟล์เดิม
+ไฟล์ HTML ทั้ง 5 ไฟล์ยังเป็นซอร์สที่ Build ของ Vercel ใช้งาน หากใช้หน้าจอ HtmlService เดิมด้วย ให้ใส่ Index, Styles, Scanner, App และ Transport ใน Apps Script
 
 เอกสารอ้างอิง: [Vercel Node.js Functions](https://vercel.com/docs/functions/runtimes/node-js), [Vercel Environment Variables](https://vercel.com/docs/environment-variables), [Apps Script Web Apps](https://developers.google.com/apps-script/guides/web), [Content Service และการ redirect](https://developers.google.com/apps-script/guides/content)

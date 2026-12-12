@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## จัดระเบียบไฟล์โปรเจกต์
+
+- ลบ README.txt ที่ซ้ำกับ README.md และคู่มือ HtmlService รุ่นเก่าที่ไม่ใช้ในขั้นตอน Deploy ปัจจุบัน
+- ลบสำเนา V1.0, ZIP ส่งมอบเก่า และโฟลเดอร์ dist ที่สร้างใหม่ได้จาก npm run build
+- เก็บซอร์ส Vercel/Apps Script, tests, คู่มือ Deploy ปัจจุบัน และ .env.local ไว้
+
 ## 1.1.1 — Vercel Frontend + Apps Script API — 2026-12-12
 
 - แยกหน้าเว็บเป็น static Build บน Vercel ด้วย Node.js โดยใช้ UI/Scanner เดิม ไม่ต้องย้ายฐาน Google Sheets
@@ -37,4 +43,4 @@
 
 ## 1.0
 
-ระบบพื้นฐาน: Products, Sales, Users, Sessions, ขายเงินสด/โอน, รายงานรายวัน, Owner/Seller และ Native BarcodeDetector เพียงตัวเดียว สำเนาซอร์สต้นฉบับอยู่ใน Code.v1.0.gs.bak และ Index.v1.0.html.bak
+ระบบพื้นฐาน: Products, Sales, Users, Sessions, ขายเงินสด/โอน, รายงานรายวัน, Owner/Seller และ Native BarcodeDetector เพียงตัวเดียว
