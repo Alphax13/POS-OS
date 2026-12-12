@@ -10,10 +10,18 @@ function db_() {
   if (!id) throw Error('กรุณาตั้งค่าฐานข้อมูลก่อนใช้งาน');
   return SpreadsheetApp.openById(id);
 }
-function sheet_(n) { const s=db_().getSheetByName(n); if(!s) throw Error('กรุณารัน migrateDatabase_ ก่อนอัปเดตระบบ'); return s; }
+function sheet_(n) { const s=db_().getSheetByName(n); if(!s) throw Error('กรุณารัน migrateDatabase ก่อนอัปเดตระบบ'); return s; }
 function rows_(n) { return sheet_(n).getDataRange().getValues().slice(1); }
 function withLock_(fn) { const l=LockService.getScriptLock(); l.waitLock(20000); try{return fn();}finally{l.releaseLock();} }
-// Run in Apps Script editor. Private functions cannot be invoked via google.script.run.
+// Visible admin entry points require an authenticated active identity matching the executor.
+// Anonymous execute-as-owner web requests cannot pass this check; doPost never exposes these actions.
+function assertAdminExecution_() {
+  const active=Session.getActiveUser().getEmail(),effective=Session.getEffectiveUser().getEmail();
+  if(!active||!effective||active!==effective)throw Error('กรุณารันฟังก์ชันนี้จาก Apps Script editor ด้วยบัญชีเจ้าของสคริปต์');
+}
+function migrateDatabase() {assertAdminExecution_();return migrateDatabase_();}
+function setOwnerPin() {assertAdminExecution_();return setOwnerPin_();}
+// Private helpers remain unavailable to google.script.run and the editor Run dropdown.
 function migrateDatabase_() { return withLock_(()=>migrate_()); }
 function migrate_() {
   const ss=db_();
@@ -33,7 +41,7 @@ function migrate_() {
 function setup() {
   return withLock_(()=>{
     const p=PropertiesService.getScriptProperties(),ss=SpreadsheetApp.getActiveSpreadsheet();
-    if(p.getProperty('DB'))throw Error('ตั้งค่าแล้ว ให้รัน migrateDatabase_ สำหรับ V1.1');
+    if(p.getProperty('DB'))throw Error('ตั้งค่าแล้ว ให้รัน migrateDatabase สำหรับ V1.2');
     if(!ss)throw Error('เปิด Apps Script จาก Google Sheets');
     const pin=pin_(p.getProperty('INITIAL_OWNER_PIN'));
     p.setProperty('DB',ss.getId()); migrate_();
@@ -108,7 +116,7 @@ function login(pin) {
     if(guard.lockedUntil>now)throw Error('กรอก PIN ผิดครบ 5 ครั้ง กรุณารอ 15 นาทีแล้วลองใหม่');
     if(guard.windowUntil<=now)guard={attempts:0,windowUntil:now+900000,lockedUntil:0};
     const users=rows_('Users');
-    if(sheet_('Users').getRange(1,5).getValues()[0][0]!=='auth_type')throw Error('กรุณารัน migrateDatabase_ และตั้ง PIN เจ้าของร้านก่อนใช้งาน');
+    if(sheet_('Users').getRange(1,5).getValues()[0][0]!=='auth_type')throw Error('กรุณารัน migrateDatabase และตั้ง PIN เจ้าของร้านก่อนใช้งาน');
     const a=typeof pin==='string'&&/^\d{4}$/.test(pin)?pinUser_(users,pin,-1):null;
     if(!a||!['owner','seller'].includes(a[3])){
       guard.attempts++;if(guard.attempts>=5)guard.lockedUntil=now+900000;

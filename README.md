@@ -4,7 +4,7 @@
 
 Login ด้วย PIN อย่างเดียว ไม่มีช่องชื่อผู้ใช้ PIN แต่ละบัญชีต้องไม่ซ้ำ เก็บเป็น salted hash และคงสิทธิ์ Owner/Seller เดิม ผิดครบ 5 ครั้งภายใน 15 นาทีจะพัก Login ทั้งร้าน 15 นาที เจ้าของร้านตั้ง PIN ให้คนขายเดิมหรือสร้างบัญชีใหม่ได้จากเมนูเพิ่มเติม
 
-**ร้านเดิม:** อัปเดต Code.gs ตั้ง Script Property `INITIAL_OWNER_PIN` เป็น PIN 4 หลักที่เลือก แล้ว Run `setOwnerPin_()` ใน Apps Script editor และ Deploy เป็น New version ไม่รัน setup ซ้ำ ข้อมูลสินค้า/บิลเดิมไม่ถูกล้าง ไม่มี PIN เริ่มต้นให้เดาใช้ได้ทันที ดู [ขั้นตอนอัปเดต PIN](docs/VERCEL_DEPLOY.md)
+**ร้านเดิม:** อัปเดต Code.gs ตั้ง Script Property `INITIAL_OWNER_PIN` เป็น PIN 4 หลักที่เลือก แล้ว Run `setOwnerPin()` ใน Apps Script editor และ Deploy เป็น New version ไม่รัน setup ซ้ำ ข้อมูลสินค้า/บิลเดิมไม่ถูกล้าง ไม่มี PIN เริ่มต้นให้เดาใช้ได้ทันที ดู [ขั้นตอนอัปเดต PIN](docs/VERCEL_DEPLOY.md)
 
 PIN สำหรับ Login เป็นคนละค่ากับ `API_SHARED_SECRET` ซึ่งยังต้องยาวอย่างน้อย 32 ตัวและตรงกันใน Apps Script/Vercel จากการตรวจ Backend ร้านนี้พบว่าฝั่ง Apps Script ยังไม่ได้ตั้งค่านี้ครบ จึงต้องแก้ใน Script Properties ก่อนใช้งานจริง
 
@@ -65,7 +65,7 @@ npm run build
 npm test
 ```
 
-`npm test` ตรวจ Backend 21 กรณี, Scanner lifecycle 7 กรณี และ Vercel proxy/gateway/build 11 กรณี ไม่เชื่อมฐานจริง
+`npm test` ตรวจ Backend 22 กรณี, Scanner lifecycle 7 กรณี และ Vercel proxy/gateway/build 11 กรณี ไม่เชื่อมฐานจริง
 
 ทดสอบ UI บน Chrome ที่ติดตั้งในเครื่อง โดยใช้ dependency ในโฟลเดอร์ทดสอบชั่วคราว:
 

@@ -2,16 +2,16 @@
 
 ## V1.2 — PIN 4 หลักอย่างเดียว
 
-- [x] Backend 21 + Scanner 7 + proxy/gateway/build 11 = automated tests 39 กรณี
+- [x] Backend 22 + Scanner 7 + proxy/gateway/build 11 = automated tests 40 กรณี
 - [x] Login ด้วย PIN ที่มีศูนย์นำหน้า ระบุบัญชีและ Role ถูกต้อง ไม่มี username/password argument ในคำขอ Login
 - [x] ปฏิเสธ PIN ผิดรูปแบบ/ชนิดตัวเลขที่ทำศูนย์นำหน้าหาย และ PIN ที่ซ้ำกับบัญชีอื่น
 - [x] เจ้าของร้านสร้าง PIN คนขายใหม่/ตั้ง PIN ให้บัญชีเดิมได้ คนขายเรียก API นี้ไม่ได้
 - [x] Migration รักษา Users เดิมจนตั้ง PIN ไม่ใช้ hash รหัสผ่านเก่าเป็น PIN และไม่ล้างสินค้า/บิล
-- [x] เปลี่ยน PIN ยกเลิก Session เดิมของบัญชีนั้น setOwnerPin_ ลบ INITIAL_OWNER_PIN หลังสำเร็จ
+- [x] เปลี่ยน PIN ยกเลิก Session เดิมของบัญชีนั้น setOwnerPin ลบ INITIAL_OWNER_PIN หลังสำเร็จ
 - [x] PIN ผิดครบ 5 ครั้งล็อก Login 15 นาที Login ถูกไม่รีเซ็ตตัวนับ Cache eviction ไม่ข้ามตัวนับ
 - [x] UI HTTP บน Chrome: ไม่มีช่อง username/password, ช่อง PIN แบบ numeric/masked, ผิดแล้วล้างช่อง, เข้า Owner/Seller และ Owner ตั้ง PIN คนขายเดิมได้
 - [x] แยกข้อความ Apps Script ไม่มี API_SHARED_SECRET ออกจาก signature ถูกปฏิเสธ และ Backend ยังเป็น login API รุ่นเก่า
-- [ ] สำรองชีต อัปเดต Code.gs, ตั้ง API_SHARED_SECRET/INITIAL_OWNER_PIN และ Run setOwnerPin_ ในบัญชี Google ของร้าน
+- [ ] สำรองชีต อัปเดต Code.gs, ตั้ง API_SHARED_SECRET/INITIAL_OWNER_PIN และ Run setOwnerPin ในบัญชี Google ของร้าน
 - [ ] Deploy Apps Script รุ่น PIN และรอ Vercel Git Deployment รุ่นเดียวกัน Login ด้วย PIN ร้านจริงทั้ง Owner/Seller
 - [ ] ทดสอบ numeric keyboard บน Android/iPhone และการย้าย/กู้บิลค้างหลัง Session เดิมถูกยกเลิก
 

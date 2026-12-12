@@ -7,14 +7,16 @@
 1. ปิดบิลค้างและสำรองชีต เปิด Apps Script project เดิมแล้วแทน Code.gs ด้วยรุ่นล่าสุดจาก GitHub
 2. Project Settings → **Script Properties** ตั้ง `API_SHARED_SECRET` ให้ตรงกับ Vercel และยาวอย่างน้อย 32 ตัว อย่าใช้ PIN แทนค่านี้
 3. เพิ่ม Script Property `INITIAL_OWNER_PIN` ใส่ PIN เจ้าของร้านที่คุณเลือกเป็นตัวเลข 4 หลัก เก็บเป็นข้อความ ศูนย์นำหน้าใช้ได้ ไม่ต้องส่ง PIN ในแชต
-4. Save แล้ว Run **`setOwnerPin_()`** จาก Apps Script editor ฟังก์ชันนี้เพิ่ม `Users.auth_type` โดยเก็บข้อมูลเดิม ตั้ง hash ของ PIN ให้บัญชี owner ยกเลิก Session เดิมของ owner และลบ INITIAL_OWNER_PIN หลังสำเร็จ ไม่มี PIN ใน Log สำหรับร้านเดิม **ห้าม Run setup() ซ้ำ**
+4. Save แล้ว Run **`setOwnerPin()`** จาก Apps Script editor ฟังก์ชันนี้เพิ่ม `Users.auth_type` โดยเก็บข้อมูลเดิม ตั้ง hash ของ PIN ให้บัญชี owner ยกเลิก Session เดิมของ owner และลบ INITIAL_OWNER_PIN หลังสำเร็จ ไม่มี PIN ใน Log สำหรับร้านเดิม **ห้าม Run setup() ซ้ำ**
+
+   เลือก **setOwnerPin ที่ไม่มี `_` ปิดท้าย** ในเมนู Run หากไม่เห็นให้ใส่ Code.gs ล่าสุด กด Ctrl+S แล้วรีเฟรช editor ฟังก์ชันชื่อ setOwnerPin_ เป็น helper ภายในที่ถูกซ่อนจากเมนู ไม่ต้องเปลี่ยนชื่อหรือลบ helper นี้ ตัวเรียกที่เห็นในเมนูจะตรวจตัวตนบัญชี Google ก่อนทำงาน และไม่อยู่ในรายการคำสั่ง API ของ Vercel
 5. Deploy → Manage deployments → Edit → **New version** → Deploy เพื่อให้ `/exec` ใช้ login API แบบ PIN-only
 6. เปิด [หน้าเว็บร้าน](https://thaipos-flax.vercel.app/) รอ Vercel Deploy commit ล่าสุดเสร็จ แล้ว Login ด้วย PIN อย่างเดียว
 7. Owner → เพิ่มเติม → บัญชีคนขายและ PIN → เลือก **ตั้ง PIN ให้คนขายเดิม** หรือ **สร้างบัญชีคนขายใหม่** กรอกชื่อบัญชีเพื่อจัดการบัญชี พร้อม PIN และยืนยัน PIN คนขายไม่ต้องกรอกชื่อบัญชีตอน Login
 
 PIN ถูกเก็บเป็น salted hash ไม่มี PIN เริ่มต้นที่ใช้ได้กับทุกร้าน รหัสผ่านเก่าจะไม่ใช้ Login ในรุ่นนี้ แต่ hash เก่าของแต่ละบัญชียังคงอยู่จนตั้ง PIN ให้บัญชีนั้น ตั้ง PIN คนขายใหม่จะยกเลิก Session เดิมของคนนั้น
 
-ระบบนับ PIN ที่ผิดรวมทั้งร้านในช่วง 15 นาที เมื่อผิดครบ 5 ครั้งจะพัก Login 15 นาที Session ที่ Login แล้วไม่ถูกตัด การ Login ถูกด้วยบัญชีอื่นไม่รีเซ็ตจำนวนครั้งผิด และ CacheService eviction ไม่ล้างตัวนับ ถ้าจำ PIN เจ้าของร้านไม่ได้ ให้ตั้ง INITIAL_OWNER_PIN ใหม่แล้ว Run setOwnerPin_ จาก editor ของร้านเท่านั้น
+ระบบนับ PIN ที่ผิดรวมทั้งร้านในช่วง 15 นาที เมื่อผิดครบ 5 ครั้งจะพัก Login 15 นาที Session ที่ Login แล้วไม่ถูกตัด การ Login ถูกด้วยบัญชีอื่นไม่รีเซ็ตจำนวนครั้งผิด และ CacheService eviction ไม่ล้างตัวนับ ถ้าจำ PIN เจ้าของร้านไม่ได้ ให้ตั้ง INITIAL_OWNER_PIN ใหม่แล้ว Run setOwnerPin จาก editor ของร้านเท่านั้น
 
 ร้านใหม่ที่ยังไม่มี DB: ตั้ง INITIAL_OWNER_PIN แล้ว Run setup() ครั้งเดียวแทนการใช้ INITIAL_OWNER_PASSWORD
 
@@ -34,7 +36,7 @@ PIN ถูกเก็บเป็น salted hash ไม่มี PIN เริ�
    `https://script.google.com/macros/s/AKfycbwp4bttWy0Z_SmlmNQlYmz-7EmN0vpEQQ4XZOSe8d7EGZs5A19pxH-Dkt_bfJJiB1yMzQ/exec`
 
 3. แทน **Code.gs** ด้วยไฟล์ใหม่ คง Script Property `DB` ที่ชี้ Google Sheets เดิมไว้ ห้ามสร้างฐานใหม่หรือรัน setup ซ้ำ
-4. Run `migrateDatabase_()` จาก editor เพื่อเพิ่มคอลัมน์ที่ขาด รวม Users.auth_type สำหรับ PIN รันซ้ำได้โดยไม่ล้างข้อมูล หรือใช้ setOwnerPin_ ตามขั้นตอน V1.2 ด้านบนซึ่งรัน Migration ให้อยู่แล้ว
+4. Run `migrateDatabase()` จาก editor เพื่อเพิ่มคอลัมน์ที่ขาด รวม Users.auth_type สำหรับ PIN รันซ้ำได้โดยไม่ล้างข้อมูล หรือใช้ setOwnerPin ตามขั้นตอน V1.2 ด้านบนซึ่งรัน Migration ให้อยู่แล้ว
 5. Project Settings → Script Properties เพิ่ม `API_SHARED_SECRET` ตั้งเป็นค่าสุ่มอย่างน้อย 32 ตัว ใช้ค่าเดียวกับ Vercel ไม่ใช้รหัส owner
 6. ในชุดงานนี้ `.env.local` บนเครื่องมี URL และ Secret ที่สร้างไว้โดยไม่แสดงค่าใน Log ให้เปิดไฟล์นั้นด้วย editor แล้วคัดลอกค่าของ API_SHARED_SECRET ไปตั้ง ไม่อัปโหลดไฟล์นี้ขึ้น GitHub ถ้าใช้ ZIP ที่ไม่มีไฟล์ส่วนตัว ให้สร้าง Secret ใหม่ เช่นใช้ password manager แล้วตั้งทั้งสองฝั่งให้ตรงกัน
 7. Save → Deploy → Manage deployments → เลือก Web App เดิม → Edit → New version → Deploy

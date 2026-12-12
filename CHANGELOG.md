@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 1.2.1 — ฟังก์ชันผู้ดูแลในเมนู Run — 2026-12-12
+
+- เพิ่ม setOwnerPin และ migrateDatabase ที่ไม่มี underscore ปิดท้าย เพื่อเลือกจาก Apps Script editor ได้ โดยคง helper แบบ private ไว้
+- ตรวจ active/effective Google identity ของตัวเรียก และไม่เปิดคำสั่งผู้ดูแลผ่าน Vercel/Apps Script JSON API
+- แก้คู่มือที่แนะนำให้เลือก helper ลงท้าย underscore จากเมนู Run และเพิ่มการทดสอบตัวตนผู้รัน รวม automated tests 40 กรณี
+
 ## 1.2.0 — PIN 4 หลัก — 2026-12-12
 
 - เปลี่ยน Login เป็น PIN 4 หลักอย่างเดียว ระบุตัวตนจาก salted hash ของ PIN และรักษา Role/ชื่อบัญชีเดิม

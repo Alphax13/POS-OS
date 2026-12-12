@@ -24,7 +24,7 @@ test('proxy rejects methods, foreign origins, invalid content type and non-allow
   assert.equal((await invoke(handler,request(undefined,{method:'GET'}))).statusCode,405);
   assert.equal((await invoke(handler,request(undefined,{headers:{host:'shop.example','content-type':'application/json',origin:'https://evil.example'}}))).statusCode,403);
   assert.equal((await invoke(handler,request(undefined,{headers:{host:'shop.example','content-type':'text/plain'}}))).statusCode,415);
-  for(const action of ['setup','migrateDatabase_','auth_','__proto__','constructor'])assert.equal((await invoke(handler,request({action,args:[]}))).statusCode,400);
+  for(const action of ['setup','setOwnerPin','setOwnerPin_','migrateDatabase','migrateDatabase_','auth_','__proto__','constructor'])assert.equal((await invoke(handler,request({action,args:[]}))).statusCode,400);
   assert.equal((await invoke(handler,request({action:'login',args:['owner','old-password']}))).statusCode,400);
   assert.equal((await invoke(handler,request('{bad JSON'))).statusCode,400);
   assert.equal((await invoke(handler,request('x'.repeat(300000)))).statusCode,413);
