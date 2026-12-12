@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 1.2.0 — PIN 4 หลัก — 2026-12-12
+
+- เปลี่ยน Login เป็น PIN 4 หลักอย่างเดียว ระบุตัวตนจาก salted hash ของ PIN และรักษา Role/ชื่อบัญชีเดิม
+- ตรวจ PIN ซ้ำข้ามบัญชี รวมถึงเลขศูนย์นำหน้า บังคับรูปแบบ 4 หลักทั้ง Frontend/Backend
+- เพิ่ม Migration คอลัมน์ Users.auth_type และ setOwnerPin_ สำหรับตั้ง PIN เจ้าของร้านผ่าน INITIAL_OWNER_PIN ใน Script Properties โดยไม่ log PIN และไม่ล้างข้อมูลร้าน
+- เพิ่มคำสั่ง Owner ตั้ง PIN ให้คนขายเดิมและยกเลิก Session ของผู้ใช้ที่เปลี่ยน PIN
+- จำกัด PIN ผิดรวมทั้งร้าน 5 ครั้งต่อช่วง 15 นาที ด้วย Script Properties/ScriptLock การ Login ถูกไม่รีเซ็ตจำนวนครั้งผิด
+- แยกข้อความ Apps Script ไม่มี API_SHARED_SECRET ออกจากการปฏิเสธลายเซ็น และแจ้งชัดเมื่อ Backend ยังเป็น login API รุ่นเก่า
+- ตรวจ URL Backend จริงพบ GATEWAY_NOT_CONFIGURED จึงเพิ่มขั้นตอนแก้ Script Properties โดยไม่เปิดเผยค่า Secret
+- เพิ่ม Backend tests เป็น 21 กรณี รวมการ Login ด้วย PIN, uniqueness, legacy migration, revocation, bootstrap และ lockout รวม automated tests 39 กรณี พร้อม UI test ผ่าน HTTP
+
 ## จัดระเบียบไฟล์โปรเจกต์
 
 - ลบ README.txt ที่ซ้ำกับ README.md และคู่มือ HtmlService รุ่นเก่าที่ไม่ใช้ในขั้นตอน Deploy ปัจจุบัน

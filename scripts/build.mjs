@@ -19,7 +19,7 @@ export async function build(output = path.join(root, 'dist')) {
   html = html.replace('<base target="_top">', '');
   if (/<\?[!=]/.test(html)) throw Error('Unresolved Apps Script template in static output');
   // HtmlService adds these tags dynamically; the standalone Vercel page needs its own.
-  html = html.replace('<meta charset="utf-8">', '<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#047857"><title>SMART SHOP POS V1.1</title>');
+  html = html.replace('<meta charset="utf-8">', '<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#047857"><title>SMART SHOP POS V1.2</title>');
   await writeFile(path.join(output, 'index.html'), html, 'utf8');
   return output;
 }

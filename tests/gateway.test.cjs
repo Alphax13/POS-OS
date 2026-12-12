@@ -17,9 +17,9 @@ function signed(action='products',args=['fixture-token'],extra={}){
 }
 function post(request){return JSON.parse(context.doPost({postData:{contents:typeof request==='string'?request:JSON.stringify(request)}}).text);}
 test('signed gateway dispatches allowlisted actions only, preserving session checks',()=>{
-  assert.equal(post(signed()).ok,true);assert.equal(post(signed('login',['seller','test-password'])).data.user,'seller');
+  assert.equal(post(signed()).ok,true);assert.equal(post(signed('login',['0246'])).data.user,'seller');
   const bad=post(signed('products',['invalid-token']));assert.equal(bad.error.code,'API_ERROR');assert.equal(bad.error.message,'session expired');
-  for(const action of ['setup','migrateDatabase_','constructor','__proto__'])assert.equal(post(signed(action,[])).error.code,'BAD_REQUEST');
+  for(const action of ['setup','setOwnerPin_','migrateDatabase_','constructor','__proto__'])assert.equal(post(signed(action,[])).error.code,'BAD_REQUEST');
 });
 test('signature tampering, expired timestamps, missing signature and replay do not dispatch',()=>{
   const before=calls.length,r=signed();r.payload=JSON.stringify({action:'login',args:['owner','changed']});assert.equal(post(r).error.code,'GATEWAY_UNAUTHORIZED');

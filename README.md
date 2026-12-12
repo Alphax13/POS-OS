@@ -1,5 +1,13 @@
 # SMART SHOP POS — Vercel + Google Apps Script
 
+## V1.2: เข้าสู่ระบบด้วย PIN 4 หลัก
+
+Login ด้วย PIN อย่างเดียว ไม่มีช่องชื่อผู้ใช้ PIN แต่ละบัญชีต้องไม่ซ้ำ เก็บเป็น salted hash และคงสิทธิ์ Owner/Seller เดิม ผิดครบ 5 ครั้งภายใน 15 นาทีจะพัก Login ทั้งร้าน 15 นาที เจ้าของร้านตั้ง PIN ให้คนขายเดิมหรือสร้างบัญชีใหม่ได้จากเมนูเพิ่มเติม
+
+**ร้านเดิม:** อัปเดต Code.gs ตั้ง Script Property `INITIAL_OWNER_PIN` เป็น PIN 4 หลักที่เลือก แล้ว Run `setOwnerPin_()` ใน Apps Script editor และ Deploy เป็น New version ไม่รัน setup ซ้ำ ข้อมูลสินค้า/บิลเดิมไม่ถูกล้าง ไม่มี PIN เริ่มต้นให้เดาใช้ได้ทันที ดู [ขั้นตอนอัปเดต PIN](docs/VERCEL_DEPLOY.md)
+
+PIN สำหรับ Login เป็นคนละค่ากับ `API_SHARED_SECRET` ซึ่งยังต้องยาวอย่างน้อย 32 ตัวและตรงกันใน Apps Script/Vercel จากการตรวจ Backend ร้านนี้พบว่าฝั่ง Apps Script ยังไม่ได้ตั้งค่านี้ครบ จึงต้องแก้ใน Script Properties ก่อนใช้งานจริง
+
 หน้าเว็บ POS ภาษาไทยรันบน **Vercel** ส่วน **Google Apps Script เป็น Backend และ Google Sheets เป็นฐานข้อมูลเดิม** เก็บฟังก์ชัน Mobile Scanner V1.1, Owner/Seller, เช็กราคา, ปลีก/แพ็ก, รายงาน และการป้องกันบิลซ้ำ
 
 ```text
@@ -57,7 +65,7 @@ npm run build
 npm test
 ```
 
-`npm test` ตรวจ Backend 15 กรณี, Scanner lifecycle 7 กรณี และ Vercel proxy/gateway/build 10 กรณี ไม่เชื่อมฐานจริง
+`npm test` ตรวจ Backend 21 กรณี, Scanner lifecycle 7 กรณี และ Vercel proxy/gateway/build 11 กรณี ไม่เชื่อมฐานจริง
 
 ทดสอบ UI บน Chrome ที่ติดตั้งในเครื่อง โดยใช้ dependency ในโฟลเดอร์ทดสอบชั่วคราว:
 
@@ -67,7 +75,7 @@ $env:QA_NODE_MODULES="$env:TEMP\smartshop-qa\node_modules"
 npm run test:ui
 ```
 
-UI test ใช้ static Build จริง + Vercel handler จริงบน local HTTP server พร้อม CSP/Permissions Policy ตาม vercel.json แยก fixture เฉพาะฝั่ง Google ออกจากข้อมูลร้านจริง ทดสอบไม่มี google.script.run, Login/เช็กราคา/ขาย/Retry และอ่านภาพบาร์โค้ดจริงครบ 7 รูปแบบ ภาพหน้าจออยู่ `%TEMP%\smartshop-qa-evidence`
+UI test ใช้ static Build จริง + Vercel handler จริงบน local HTTP server พร้อม CSP/Permissions Policy ตาม vercel.json แยก fixture เฉพาะฝั่ง Google ออกจากข้อมูลร้านจริง ทดสอบไม่มี google.script.run, PIN-only Login ทั้ง Owner/Seller, ตั้ง PIN ให้คนขายเดิม, เช็กราคา/ขาย/Retry และอ่านภาพบาร์โค้ดจริงครบ 7 รูปแบบ ภาพหน้าจออยู่ `%TEMP%\smartshop-qa-evidence`
 
 ## ใช้งานร้าน
 
@@ -88,13 +96,13 @@ UI test ใช้ static Build จริง + Vercel handler จริงบน 
 - ต้องไม่แก้ Products/Sales โดยตรงขณะขาย หรือใช้ Apps Script หลาย project เขียนฐานเดียวกัน เพราะ ScriptLock ไม่ล็อกข้าม project
 - ภาพสินค้าอัปโหลดเป็น JPEG ย่อไม่เกิน 45,000 ตัวอักษรต่อเซลล์ ส่วนภาพที่ใช้สแกนประมวลผลเฉพาะบน Browser
 
-ข้อจำกัดยังมี: ต้องออนไลน์, Apps Script มี quota/latency และไม่มี transaction แบบฐานข้อมูล, ยังไม่มีคืนสินค้า/ลบบิล/รีเซ็ตรหัสผ่านผ่าน UI/ตรวจเงินโอนกับธนาคาร API ตั้งขนาด request ไม่เกิน 256 KiB และ response ไม่เกิน 3.8 MB หากรายการสินค้าพร้อมรูปมีขนาดมากควรเปลี่ยนไปใช้ URL รูปภายนอกหรือเพิ่ม pagination ก่อนขยายร้าน
+ข้อจำกัดยังมี: ต้องออนไลน์, Apps Script มี quota/latency และไม่มี transaction แบบฐานข้อมูล, ยังไม่มีคืนสินค้า/ลบบิล/ตรวจเงินโอนกับธนาคาร API ตั้งขนาด request ไม่เกิน 256 KiB และ response ไม่เกิน 3.8 MB หากรายการสินค้าพร้อมรูปมีขนาดมากควรเปลี่ยนไปใช้ URL รูปภายนอกหรือเพิ่ม pagination ก่อนขยายร้าน
 
 ยังคงใช้ html5-qrcode 2.3.8, Lucide 0.468.0 และ Noto Sans Thai ผ่าน HTTPS CDN ต้องเข้าถึงโดเมนเหล่านี้ได้ กล้องใช้ Native เมื่อรองรับครบ 7 รูปแบบ มิฉะนั้นใช้ html5-qrcode/ZXing เลือกภาพและกรอกเองเป็นทางเลือกเสมอ
 
 ## สถานะส่งมอบ
 
-ส่งซอร์สขึ้น branch `main` ของ [Alphax13/POS-OS](https://github.com/Alphax13/POS-OS) แล้ว Build และ automated tests ผ่านในเครื่อง รวม UI 1440×1000/390×844 และตัวอ่านภาพจริง แต่ **ยังไม่ได้ Deploy Vercel หรือแก้ Apps Script ในบัญชีร้าน** และยังไม่รับรองกล้อง Android/iPhone จริง ต้องทำตามคู่มือและ Checklist หลัง Deploy
+ส่งซอร์สขึ้น branch `main` ของ [Alphax13/POS-OS](https://github.com/Alphax13/POS-OS) และเว็บร้านเปิดที่ [thaipos-flax.vercel.app](https://thaipos-flax.vercel.app/) ได้แล้ว Build และ automated tests ผ่านในเครื่อง รวม UI 1440×1000/390×844 และตัวอ่านภาพจริง แต่ **ยังต้องอัปเดต Code.gs และ Script Properties ของ Apps Script ในบัญชีร้านเพื่อเปิดใช้ PIN** ยังไม่ได้ทดสอบ Login ด้วย PIN ร้านจริงหรือรับรองกล้อง Android/iPhone จริง
 
 ไฟล์ HTML ทั้ง 5 ไฟล์ยังเป็นซอร์สที่ Build ของ Vercel ใช้งาน หากใช้หน้าจอ HtmlService เดิมด้วย ให้ใส่ Index, Styles, Scanner, App และ Transport ใน Apps Script
 

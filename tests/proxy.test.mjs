@@ -25,7 +25,7 @@ test('proxy rejects methods, foreign origins, invalid content type and non-allow
   assert.equal((await invoke(handler,request(undefined,{headers:{host:'shop.example','content-type':'application/json',origin:'https://evil.example'}}))).statusCode,403);
   assert.equal((await invoke(handler,request(undefined,{headers:{host:'shop.example','content-type':'text/plain'}}))).statusCode,415);
   for(const action of ['setup','migrateDatabase_','auth_','__proto__','constructor'])assert.equal((await invoke(handler,request({action,args:[]}))).statusCode,400);
-  assert.equal((await invoke(handler,request({action:'login',args:['owner']}))).statusCode,400);
+  assert.equal((await invoke(handler,request({action:'login',args:['owner','old-password']}))).statusCode,400);
   assert.equal((await invoke(handler,request('{bad JSON'))).statusCode,400);
   assert.equal((await invoke(handler,request('x'.repeat(300000)))).statusCode,413);
 });
@@ -37,7 +37,8 @@ test('proxy refuses arbitrary backend URLs or missing secrets',async()=>{
 test('proxy handles Apps Script login HTML, gateway secret mismatch and API validation errors',async()=>{
   for(const [body,status,code] of [
     ['<html>Google sign in</html>',502,'UPSTREAM_FORMAT'],
-    [JSON.stringify({ok:false,error:{code:'GATEWAY_UNAUTHORIZED',message:'invalid signature'}}),502,'GATEWAY_CONFIGURATION'],
+    [JSON.stringify({ok:false,error:{code:'GATEWAY_UNAUTHORIZED',message:'invalid signature'}}),502,'GATEWAY_SIGNATURE_REJECTED'],
+    [JSON.stringify({ok:false,error:{code:'GATEWAY_NOT_CONFIGURED',message:'missing secret'}}),502,'GAS_SECRET_NOT_CONFIGURED'],
     [JSON.stringify({ok:false,error:{code:'API_ERROR',message:'stock changed'}}),400,'API_ERROR'],
     [JSON.stringify({unexpected:true}),502,'UPSTREAM_FORMAT']
   ]){const res=await invoke(createHandler({env,fetchImpl:async()=>new Response(body)}));assert.equal(res.statusCode,status);assert.equal(res.body.error.code,code);}
@@ -47,6 +48,10 @@ test('proxy timeouts and transport failures never auto-retry a sale',async()=>{
     let calls=0;const handler=createHandler({env,fetchImpl:async()=>{calls++;throw Object.assign(Error('private upstream details'),{name});}});
     const res=await invoke(handler,request({action:'checkout',args:['token',{id:'same-bill-id'}]}));assert.equal(calls,1);assert.equal(res.statusCode,name==='TimeoutError'?504:502);assert(!JSON.stringify(res.body).includes('private upstream details'));
   }
+});
+test('PIN-only login identifies an Apps Script deployment that still expects the old login arguments',async()=>{
+  const handler=createHandler({env,fetchImpl:async()=>new Response(JSON.stringify({ok:false,error:{code:'BAD_REQUEST',message:'old API'}}))});
+  const res=await invoke(handler,request({action:'login',args:['0246']}));assert.equal(res.statusCode,502);assert.equal(res.body.error.code,'BACKEND_UPDATE_REQUIRED');assert(!JSON.stringify(res.body).includes('0246'));
 });
 test('production origin override is exact, and successful logout normalizes undefined data to null',async()=>{
   const handler=createHandler({env:{...env,APP_ORIGIN:'https://custom.example'},fetchImpl:async()=>new Response('{"ok":true}')});

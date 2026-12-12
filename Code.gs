@@ -1,7 +1,7 @@
 const HEAD = {
   Products: ['id','barcode','name','price','cost','stock','active','unit','category','image','packSize','packPrice','lowStock','updated'],
   Sales: ['id','date','seller','method','total','cash','change','items_json','status','request_hash'],
-  Users: ['username','salt','hash','role'], Sessions: ['token','username','role','expires'],
+  Users: ['username','salt','hash','role','auth_type'], Sessions: ['token','username','role','expires'],
   PriceHistory: ['id','date','productId','actor','oldPrice','newPrice','oldPackPrice','newPackPrice'],
   UnknownBarcodes: ['id','date','barcode','seller','status']
 };
@@ -28,23 +28,22 @@ function migrate_() {
   sheet_('Products').getRange('B:B').setNumberFormat('@');
   sheet_('UnknownBarcodes').getRange('C:C').setNumberFormat('@');
   invalidate_();
-  return 'ย้ายโครงสร้างเป็น V1.1 สำเร็จ โดยเก็บข้อมูลเดิมทั้งหมด';
+  return 'ย้ายโครงสร้างเป็น V1.2 สำเร็จ โดยเก็บข้อมูลเดิมทั้งหมด';
 }
 function setup() {
   return withLock_(()=>{
     const p=PropertiesService.getScriptProperties(),ss=SpreadsheetApp.getActiveSpreadsheet();
     if(p.getProperty('DB'))throw Error('ตั้งค่าแล้ว ให้รัน migrateDatabase_ สำหรับ V1.1');
     if(!ss)throw Error('เปิด Apps Script จาก Google Sheets');
-    const password=p.getProperty('INITIAL_OWNER_PASSWORD');
-    if(!password||password.length<12)throw Error('ตั้ง Script property INITIAL_OWNER_PASSWORD อย่างน้อย 12 ตัวก่อน Run');
+    const pin=pin_(p.getProperty('INITIAL_OWNER_PIN'));
     p.setProperty('DB',ss.getId()); migrate_();
-    if(!rows_('Users').some(x=>x[0]==='owner'))addUser_('owner',password,'owner');
-    p.deleteProperty('INITIAL_OWNER_PASSWORD');
-    return 'ตั้งค่าสำเร็จ เข้าสู่ระบบด้วย owner และรหัสผ่านที่ตั้งไว้';
+    if(!rows_('Users').some(x=>x[0]==='owner'))addUser_('owner',pin,'owner');
+    p.deleteProperty('INITIAL_OWNER_PIN');
+    return 'ตั้งค่าสำเร็จ เข้าสู่ระบบด้วย PIN ที่ตั้งไว้';
   });
 }
 function include_(name) { return HtmlService.createHtmlOutputFromFile(name).getContent(); }
-function doGet() { return HtmlService.createTemplateFromFile('Index').evaluate().setTitle('SMART SHOP POS V1.1').addMetaTag('viewport','width=device-width, initial-scale=1, viewport-fit=cover'); }
+function doGet() { return HtmlService.createTemplateFromFile('Index').evaluate().setTitle('SMART SHOP POS V1.2').addMetaTag('viewport','width=device-width, initial-scale=1, viewport-fit=cover'); }
 // Vercel -> Apps Script only. No arbitrary function dispatch and no credentials in URLs.
 function json_(value){return ContentService.createTextOutput(JSON.stringify(value)).setMimeType(ContentService.MimeType.JSON);}
 function gatewayError_(code,message){const e=Error(message);e.gatewayCode=code;return e;}
@@ -65,7 +64,7 @@ function verifyGateway_(e){
 function doPost(e){
   try{
     const request=verifyGateway_(e);
-    const actions={login:[login,2],logout:[logout,1],products:[products,1],lookupProduct:[lookupProduct,2],saveProduct:[saveProduct,2],createSeller:[createSeller,3],checkout:[checkout,2],cancelCheckout:[cancelCheckout,2],report:[report,1],reportUnknown:[reportUnknown,2],unknownBarcodes:[unknownBarcodes,1]};
+    const actions={login:[login,1],logout:[logout,1],products:[products,1],lookupProduct:[lookupProduct,2],saveProduct:[saveProduct,2],createSeller:[createSeller,3],setSellerPin:[setSellerPin,3],checkout:[checkout,2],cancelCheckout:[cancelCheckout,2],report:[report,1],reportUnknown:[reportUnknown,2],unknownBarcodes:[unknownBarcodes,1]};
     if(!request||!Object.prototype.hasOwnProperty.call(actions,request.action)||!Array.isArray(request.args)||request.args.length!==actions[request.action][1])throw gatewayError_('BAD_REQUEST','คำสั่ง API ไม่ถูกต้อง');
     const data=actions[request.action][0].apply(null,request.args);
     return json_({ok:true,data:data===undefined?null:data});
@@ -77,15 +76,48 @@ function text_(v,max) {const s=String(v==null?'':v).trim();if(s.length>max)throw
 function barcode_(v) {if(v!=null&&typeof v!=='string')throw Error('บาร์โค้ดต้องเป็นข้อความ');return text_(v,256);}
 function num_(v,integer) {const n=Number(v);if(v===''||v==null||!Number.isFinite(n)||n<0||(integer&&!Number.isSafeInteger(n)))throw Error('ข้อมูลตัวเลขไม่ถูกต้อง');return n;}
 function cents_(n){const v=Math.round(num_(n)*100);if(!Number.isSafeInteger(v))throw Error('จำนวนเงินมากเกินกำหนด');return v;}
-function addUser_(u,p,r) {const salt=Utilities.getUuid();sheet_('Users').appendRow([u,salt,hash_(salt,p),r]);}
-function login(u,p) {
-  u=text_(u,30);return withLock_(()=>{
-    const c=CacheService.getScriptCache(),k='login:'+hash_('',u),n=Number(c.get(k)||0);
-    if(n>=8)throw Error('ลองใหม่ใน 15 นาที');
-    const a=rows_('Users').find(x=>x[0]===u);
-    if(!a||a[2]!==hash_(a[1],String(p))){c.put(k,String(n+1),900);throw Error('บัญชีหรือรหัสผ่านไม่ถูกต้อง');}
-    c.remove(k);const t=Utilities.getUuid()+Utilities.getUuid();
-    sheet_('Sessions').appendRow([t,u,a[3],Date.now()+8*3600000]);return {token:t,role:a[3],user:u};
+function pin_(value) {if(typeof value!=='string'||!/^\d{4}$/.test(value))throw Error('PIN ต้องเป็นตัวเลข 4 หลัก เช่น มีศูนย์นำหน้าได้');return value;}
+function pinUser_(users,pin,exclude) {return users.find((x,i)=>i!==exclude&&x[4]==='pin'&&x[2]===hash_(x[1],pin));}
+function addUser_(u,p,r) {
+  const pin=pin_(p);if(pinUser_(rows_('Users'),pin,-1))throw Error('PIN นี้ถูกใช้งานแล้ว กรุณาใช้ PIN อื่น');
+  const salt=Utilities.getUuid();sheet_('Users').appendRow([u,salt,hash_(salt,pin),r,'pin']);
+}
+function revokeUserSessions_(username) {
+  const sessions=rows_('Sessions');for(let i=sessions.length-1;i>=0;i--)if(sessions[i][1]===username)sheet_('Sessions').deleteRow(i+2);
+}
+function assignPin_(users,index,pin) {
+  pin_(pin);if(pinUser_(users,pin,index))throw Error('PIN นี้ถูกใช้งานแล้ว กรุณาใช้ PIN อื่น');
+  const u=users[index],salt=Utilities.getUuid();
+  // Revoke before changing the credential so a failed revocation never leaves an old session active.
+  revokeUserSessions_(u[0]);sheet_('Users').getRange(index+2,1,1,5).setValues([[u[0],salt,hash_(salt,pin),u[3],'pin']]);
+}
+// Editor-only bootstrap/recovery. PIN is read from a private Script Property, never logged.
+function setOwnerPin_() {
+  return withLock_(()=>{
+    const props=PropertiesService.getScriptProperties(),pin=pin_(props.getProperty('INITIAL_OWNER_PIN'));
+    migrate_();const users=rows_('Users'),index=users.findIndex(x=>x[0]==='owner'&&x[3]==='owner');
+    if(index<0)throw Error('ไม่พบบัญชี owner กรุณาตรวจ Users ก่อนตั้ง PIN');
+    assignPin_(users,index,pin);props.deleteProperty('INITIAL_OWNER_PIN');props.deleteProperty('PIN_LOGIN_GUARD');
+    return 'ตั้ง PIN เจ้าของร้านสำเร็จ โดยเก็บข้อมูลร้านและบัญชีเดิมไว้';
+  });
+}
+function login(pin) {
+  return withLock_(()=>{
+    const props=PropertiesService.getScriptProperties(),now=Date.now(),raw=props.getProperty('PIN_LOGIN_GUARD');
+    let guard=raw?JSON.parse(raw):{attempts:0,windowUntil:now+900000,lockedUntil:0};
+    if(guard.lockedUntil>now)throw Error('กรอก PIN ผิดครบ 5 ครั้ง กรุณารอ 15 นาทีแล้วลองใหม่');
+    if(guard.windowUntil<=now)guard={attempts:0,windowUntil:now+900000,lockedUntil:0};
+    const users=rows_('Users');
+    if(sheet_('Users').getRange(1,5).getValues()[0][0]!=='auth_type')throw Error('กรุณารัน migrateDatabase_ และตั้ง PIN เจ้าของร้านก่อนใช้งาน');
+    const a=typeof pin==='string'&&/^\d{4}$/.test(pin)?pinUser_(users,pin,-1):null;
+    if(!a||!['owner','seller'].includes(a[3])){
+      guard.attempts++;if(guard.attempts>=5)guard.lockedUntil=now+900000;
+      props.setProperty('PIN_LOGIN_GUARD',JSON.stringify(guard));
+      throw Error(guard.lockedUntil?'กรอก PIN ผิดครบ 5 ครั้ง กรุณารอ 15 นาทีแล้วลองใหม่':'PIN ไม่ถูกต้อง หรือบัญชียังไม่ได้ตั้ง PIN');
+    }
+    // Valid logins do not reset failed attempts: a known seller PIN cannot bypass shop-wide throttling.
+    const token=Utilities.getUuid()+Utilities.getUuid();
+    sheet_('Sessions').appendRow([token,a[0],a[3],now+8*3600000]);return {token,role:a[3],user:a[0]};
   });
 }
 function auth_(t,owner) {
@@ -97,8 +129,14 @@ function auth_(t,owner) {
 }
 function logout(t) {auth_(t);return withLock_(()=>{const s=sheet_('Sessions'),a=rows_('Sessions');for(let i=a.length-1;i>=0;i--)if(a[i][0]===t)s.deleteRow(i+2);});}
 function createSeller(t,u,p) {
-  auth_(t,true);u=text_(u,30);if(!/^[a-zA-Z0-9_]{3,30}$/.test(u)||String(p).length<8)throw Error('ชื่อบัญชีภาษาอังกฤษ 3–30 ตัว รหัสผ่านอย่างน้อย 8 ตัว');
-  return withLock_(()=>{auth_(t,true);if(rows_('Users').some(x=>x[0]===u))throw Error('บัญชีซ้ำ');addUser_(u,String(p),'seller');return true;});
+  auth_(t,true);u=text_(u,30);pin_(p);if(!/^[a-zA-Z0-9_]{3,30}$/.test(u))throw Error('ชื่อบัญชีต้องเป็นภาษาอังกฤษ 3–30 ตัว');
+  return withLock_(()=>{auth_(t,true);if(rows_('Users').some(x=>x[0]===u))throw Error('บัญชีซ้ำ');addUser_(u,p,'seller');return true;});
+}
+function setSellerPin(t,u,pin) {
+  auth_(t,true);u=text_(u,30);pin_(pin);
+  return withLock_(()=>{auth_(t,true);const users=rows_('Users'),index=users.findIndex(x=>x[0]===u&&x[3]==='seller');
+    if(index<0)throw Error('ไม่พบบัญชีคนขายนี้');assignPin_(users,index,pin);return true;
+  });
 }
 function invalidate_() {PropertiesService.getScriptProperties().setProperty('PRODUCT_VERSION',Utilities.getUuid());}
 function productObjects_() {
