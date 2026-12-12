@@ -1,6 +1,6 @@
 import { createHmac, randomUUID } from 'node:crypto';
 
-const ACTIONS = Object.freeze({ login:1, logout:1, products:1, lookupProduct:2, saveProduct:2, createSeller:3, setSellerPin:3, checkout:2, cancelCheckout:2, report:1, reportUnknown:2, unknownBarcodes:1 });
+const ACTIONS = Object.freeze({ login:1, logout:1, products:1, lookupProduct:2, saveProduct:2, saveProducts:2, setProductBarcode:3, createSeller:3, setSellerPin:3, checkout:2, cancelCheckout:2, report:1, reportUnknown:2, unknownBarcodes:1 });
 const MAX_REQUEST = 256 * 1024, MAX_RESPONSE = 3_800_000;
 function send(res,status,body) {
   res.statusCode=status;
@@ -58,6 +58,8 @@ export function createHandler({env=process.env,fetchImpl=globalThis.fetch,timeou
         if(code==='GATEWAY_NOT_CONFIGURED')return fail(res,502,'GAS_SECRET_NOT_CONFIGURED','Apps Script ยังไม่มี Script Property ชื่อ API_SHARED_SECRET หรือค่าสั้นกว่า 32 ตัว กรุณาตั้งใน Project Settings → Script Properties ให้ตรงกับ Vercel');
         if(code==='GATEWAY_UNAUTHORIZED')return fail(res,502,'GATEWAY_SIGNATURE_REJECTED','Apps Script ปฏิเสธลายเซ็นคำขอ กรุณาตรวจ API_SHARED_SECRET ทั้งสองฝั่งให้ตรงกัน และตรวจว่า GAS_WEB_APP_URL ชี้ Deployment ที่ถูกต้อง');
         if(code==='BAD_REQUEST'&&body.action==='login')return fail(res,502,'BACKEND_UPDATE_REQUIRED','กรุณาอัปเดต Code.gs และ Apps Script Deployment เป็นรุ่น PIN 4 หลักก่อนเข้าสู่ระบบ');
+        if(code==='BAD_REQUEST'&&['saveProducts','setProductBarcode'].includes(body.action))return fail(res,502,'BACKEND_UPDATE_REQUIRED','กรุณาอัปเดต Code.gs และ Deploy เวอร์ชันใหม่ก่อนใช้เพิ่มหลายรายการหรือผูกบาร์โค้ด ข้อมูลเดิมยังอยู่ครบ');
+        if(code==='VALIDATION_ERROR')return fail(res,400,'VALIDATION_ERROR',String(result.error?.message||'ข้อมูลไม่ถูกต้อง').slice(0,1000));
         return fail(res,400,'API_ERROR',String(result.error?.message||'Backend ปฏิเสธคำขอ').slice(0,1000));
       }
       return send(res,200,{ok:true,data:result.data??null});

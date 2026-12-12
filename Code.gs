@@ -72,7 +72,7 @@ function verifyGateway_(e){
 function doPost(e){
   try{
     const request=verifyGateway_(e);
-    const actions={login:[login,1],logout:[logout,1],products:[products,1],lookupProduct:[lookupProduct,2],saveProduct:[saveProduct,2],createSeller:[createSeller,3],setSellerPin:[setSellerPin,3],checkout:[checkout,2],cancelCheckout:[cancelCheckout,2],report:[report,1],reportUnknown:[reportUnknown,2],unknownBarcodes:[unknownBarcodes,1]};
+    const actions={login:[login,1],logout:[logout,1],products:[products,1],lookupProduct:[lookupProduct,2],saveProduct:[saveProduct,2],saveProducts:[saveProducts,2],setProductBarcode:[setProductBarcode,3],createSeller:[createSeller,3],setSellerPin:[setSellerPin,3],checkout:[checkout,2],cancelCheckout:[cancelCheckout,2],report:[report,1],reportUnknown:[reportUnknown,2],unknownBarcodes:[unknownBarcodes,1]};
     if(!request||!Object.prototype.hasOwnProperty.call(actions,request.action)||!Array.isArray(request.args)||request.args.length!==actions[request.action][1])throw gatewayError_('BAD_REQUEST','คำสั่ง API ไม่ถูกต้อง');
     const data=actions[request.action][0].apply(null,request.args);
     return json_({ok:true,data:data===undefined?null:data});
@@ -178,6 +178,40 @@ function saveProduct(t,p) {
 function reportUnknown(t,barcode) {
   const a=auth_(t),b=barcode_(barcode);if(!b)throw Error('กรุณาระบุบาร์โค้ด');
   return withLock_(()=>{if(!rows_('UnknownBarcodes').some(x=>String(x[2])===b&&x[3]===a[1]&&x[4]==='open'))sheet_('UnknownBarcodes').appendRow([Utilities.getUuid(),new Date(),safe_(b),safe_(a[1]),'open']);return true;});
+}
+// Create a catalog in one Sheets write. Stable client IDs make retries safe after a lost response.
+function saveProducts(t,items) {
+  auth_(t,true);return withLock_(()=>{
+    auth_(t,true);recover_();
+    if(!Array.isArray(items)||!items.length||items.length>50)throw gatewayError_('VALIDATION_ERROR','เพิ่มสินค้าได้ครั้งละ 1–50 รายการ');
+    const existing=rows_('Products'),byId=new Map(existing.map(x=>[String(x[0]),x])),barcodes=new Map(existing.filter(x=>String(x[1])).map(x=>[String(x[1]),String(x[0])])),seen=new Set(),values=[];
+    try{for(const p of items){
+      if(!p||typeof p.id!=='string'||!/^[a-zA-Z0-9-]{16,80}$/.test(p.id)||seen.has(p.id))throw Error('รหัสรายการสินค้าไม่ถูกต้อง กรุณาเปิดรายการอีกครั้ง');
+      seen.add(p.id);const name=text_(p.name,200),barcode=barcode_(p.barcode),price=cents_(p.price)/100,stock=num_(p.stock,true),cost=cents_(p.cost==null?0:p.cost)/100;
+      if(!name)throw Error('กรุณากรอกชื่อสินค้าให้ครบ');
+      if(byId.has(p.id)){
+        const old=byId.get(p.id);if(safe_(old[2])!==safe_(name)||safe_(old[1])!==safe_(barcode))throw Error('รายการนี้ถูกบันทึกแล้ว กรุณาตรวจรายการสินค้า');
+        continue; // Never overwrite stock/price on a retried batch, including sales made since creation.
+      }
+      if(barcode&&barcodes.has(barcode))throw Error('บาร์โค้ดซ้ำ: '+barcode);
+      if(barcode)barcodes.set(barcode,p.id);
+      values.push([p.id,safe_(barcode),safe_(name),price,cost,stock,true,safe_(text_(p.unit||'ชิ้น',40)),safe_(text_(p.category||'ทั่วไป',80)),'',1,price,0,new Date().toISOString()]);
+    }}catch(error){throw gatewayError_('VALIDATION_ERROR',String(error.message||'ข้อมูลสินค้าไม่ถูกต้อง'));}
+    if(values.length){invalidate_();const sheet=sheet_('Products');sheet.getRange(sheet.getLastRow()+1,1,values.length,HEAD.Products.length).setValues(values);SpreadsheetApp.flush();invalidate_();}
+    return {savedIds:items.map(p=>p.id)};
+  });
+}
+function setProductBarcode(t,id,barcode) {
+  auth_(t,true);id=text_(id,80);const b=barcode_(barcode);if(!b)throw Error('กรุณาสแกนหรือกรอกบาร์โค้ด');
+  return withLock_(()=>{
+    auth_(t,true);recover_();const products=rows_('Products'),i=products.findIndex(x=>String(x[0])===id);
+    if(i<0)throw Error('ไม่พบสินค้า');if(products.some((x,j)=>j!==i&&String(x[1])===b))throw Error('บาร์โค้ดนี้อยู่กับสินค้าอื่นแล้ว');
+    if(String(products[i][1])===b)return {id,barcode:b,updated:String(products[i][13]||'')};
+    const updated=new Date().toISOString();invalidate_();
+    // Update the version first; existing edit forms cannot overwrite a newly assigned barcode.
+    sheet_('Products').getRange(i+2,14).setValue(updated);sheet_('Products').getRange(i+2,2).setValue(safe_(b));invalidate_();
+    return {id,barcode:b,updated};
+  });
 }
 function unknownBarcodes(t) {auth_(t,true);return rows_('UnknownBarcodes').filter(x=>x[4]==='open').map(x=>({id:String(x[0]),barcode:String(x[2]),seller:String(x[3]),date:new Date(x[1]).toISOString()}));}
 // Durable write-ahead journal: all stock writers/readers share the script lock.

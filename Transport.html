@@ -8,7 +8,7 @@ window.PosTransport = {
     try{
       const response=await fetch('/api/rpc',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',cache:'no-store',signal:controller.signal,body:JSON.stringify({action,args})});
       let result;try{result=await response.json();}catch(_){throw Error('API ตอบกลับไม่ถูกต้อง กรุณาตรวจการตั้งค่า Vercel');}
-      if(!response.ok||result.ok!==true)throw Error(result.error?.message||'เชื่อมต่อ Backend ไม่สำเร็จ');
+      if(!response.ok||result.ok!==true){const error=Error(result.error?.message||'เชื่อมต่อ Backend ไม่สำเร็จ');error.code=result.error?.code;throw error;}
       return result.data;
     }catch(e){
       if(e.name==='AbortError')throw Error('รอ Backend นานเกินไป หากกำลังบันทึกบิลให้ลองยืนยันบิลเดิมซ้ำ');

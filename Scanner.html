@@ -10,7 +10,7 @@ class MobileScanner {
     try{permission=(await navigator.permissions.query({name:'camera'})).state;}catch(_){}
     try{const p=document.permissionsPolicy||document.featurePolicy;if(p)policy=p.allowsFeature('camera')?'อนุญาตตาม policy':'ถูกปิดกั้นตาม policy';}catch(_){}
     const settings=this.videoTrack()?.getSettings?.()||{};
-    const data={HTTPS:window.isSecureContext?'ใช่':'ไม่ใช่',iframe:window.self!==window.top?'ใช่':'ไม่ใช่',getUserMedia:typeof navigator.mediaDevices?.getUserMedia==='function',BarcodeDetector:'BarcodeDetector' in window,ตัวอ่านสำรอง:typeof Html5Qrcode!=='undefined',สิทธิ์กล้อง:permission,นโยบายกล้อง:policy,ตัวอ่านปัจจุบัน:this.engine,กล้องเปิดสำเร็จ:this.running,ความละเอียด:settings.width&&settings.height?settings.width+' × '+settings.height:'เบราว์เซอร์ไม่เปิดเผย',โฟกัส:settings.focusMode||'เบราว์เซอร์ไม่เปิดเผย',ซูม:settings.zoom??'ไม่รองรับ',ข้อผิดพลาดกล้อง:this.lastError||'ไม่มี',ข้อผิดพลาดค้นหาสินค้า:this.lastLookupError||'ไม่มี',เบราว์เซอร์:navigator.userAgent};
+    const data={HTTPS:window.isSecureContext?'ใช่':'ไม่ใช่',iframe:window.self!==window.top?'ใช่':'ไม่ใช่',getUserMedia:typeof navigator.mediaDevices?.getUserMedia==='function',BarcodeDetector:'BarcodeDetector' in window,ตัวอ่านสำรอง:typeof Html5Qrcode!=='undefined',สิทธิ์กล้อง:permission,นโยบายกล้อง:policy,ตัวอ่านปัจจุบัน:this.engine,กล้องเปิดสำเร็จ:this.running,ความละเอียด:settings.width&&settings.height?settings.width+' × '+settings.height:'เบราว์เซอร์ไม่เปิดเผย',โฟกัส:settings.focusMode||'เบราว์เซอร์ไม่เปิดเผย',ซูม:settings.zoom??'ไม่รองรับ',ข้อผิดพลาดกล้อง:this.lastError||'ไม่มี',ข้อผิดพลาดหลังอ่านรหัส:this.lastLookupError||'ไม่มี',เบราว์เซอร์:navigator.userAgent};
     document.getElementById('diagnostics').textContent=Object.entries(data).map(([k,v])=>k+': '+v).join('\n');return data;
   }
   unlockAudio(){try{if(!this.audio)this.audio=new(window.AudioContext||window.webkitAudioContext)();this.audio.resume().catch(()=>{});}catch(_){} }
@@ -24,7 +24,7 @@ class MobileScanner {
     document.getElementById('lastScan').textContent='อ่านได้: '+code;
     this.status(label+' · กำลังค้นหาข้อมูลสินค้า…');this.beep();
     try{await this.onCode(code);if(generation===this.epoch)this.status(label+' · พร้อมสแกนรายการถัดไป');}
-    catch(e){if(generation===this.epoch){this.lastLookupError=e.message||String(e);this.status('อ่านรหัสได้แล้ว แต่ค้นหาสินค้าไม่สำเร็จ: '+this.lastLookupError);this.diagnostics();}}
+    catch(e){if(generation===this.epoch){this.lastLookupError=e.message||String(e);this.status('อ่านรหัสได้แล้ว แต่ทำรายการไม่สำเร็จ: '+this.lastLookupError);this.diagnostics();}}
     finally{this.accepting=false;}
   }
   async detector(){
