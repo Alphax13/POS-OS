@@ -1,0 +1,194 @@
+const HEAD = {
+  Products: ['id','barcode','name','price','cost','stock','active','unit','category','image','packSize','packPrice','lowStock','updated'],
+  Sales: ['id','date','seller','method','total','cash','change','items_json','status','request_hash'],
+  Users: ['username','salt','hash','role'], Sessions: ['token','username','role','expires'],
+  PriceHistory: ['id','date','productId','actor','oldPrice','newPrice','oldPackPrice','newPackPrice'],
+  UnknownBarcodes: ['id','date','barcode','seller','status']
+};
+function db_() {
+  const id = PropertiesService.getScriptProperties().getProperty('DB');
+  if (!id) throw Error('กรุณาตั้งค่าฐานข้อมูลก่อนใช้งาน');
+  return SpreadsheetApp.openById(id);
+}
+function sheet_(n) { const s=db_().getSheetByName(n); if(!s) throw Error('กรุณารัน migrateDatabase_ ก่อนอัปเดตระบบ'); return s; }
+function rows_(n) { return sheet_(n).getDataRange().getValues().slice(1); }
+function withLock_(fn) { const l=LockService.getScriptLock(); l.waitLock(20000); try{return fn();}finally{l.releaseLock();} }
+// Run in Apps Script editor. Private functions cannot be invoked via google.script.run.
+function migrateDatabase_() { return withLock_(()=>migrate_()); }
+function migrate_() {
+  const ss=db_();
+  for(const [n,h] of Object.entries(HEAD)) {
+    const s=ss.getSheetByName(n)||ss.insertSheet(n), width=s.getLastColumn();
+    const existing=s.getLastRow()?s.getRange(1,1,1,width).getValues()[0]:[];
+    if(existing.some((v,i)=>v!==h[i])) throw Error('หัวตารางไม่ตรง: '+n+' กรุณาตรวจสอบก่อนย้ายข้อมูล');
+    if(s.getMaxColumns()<h.length)s.insertColumnsAfter(s.getMaxColumns(),h.length-s.getMaxColumns());
+    if(existing.length<h.length)s.getRange(1,existing.length+1,1,h.length-existing.length).setValues([h.slice(existing.length)]);
+    s.setFrozenRows(1);
+  }
+  sheet_('Products').getRange('B:B').setNumberFormat('@');
+  sheet_('UnknownBarcodes').getRange('C:C').setNumberFormat('@');
+  invalidate_();
+  return 'ย้ายโครงสร้างเป็น V1.1 สำเร็จ โดยเก็บข้อมูลเดิมทั้งหมด';
+}
+function setup() {
+  return withLock_(()=>{
+    const p=PropertiesService.getScriptProperties(),ss=SpreadsheetApp.getActiveSpreadsheet();
+    if(p.getProperty('DB'))throw Error('ตั้งค่าแล้ว ให้รัน migrateDatabase_ สำหรับ V1.1');
+    if(!ss)throw Error('เปิด Apps Script จาก Google Sheets');
+    const password=p.getProperty('INITIAL_OWNER_PASSWORD');
+    if(!password||password.length<12)throw Error('ตั้ง Script property INITIAL_OWNER_PASSWORD อย่างน้อย 12 ตัวก่อน Run');
+    p.setProperty('DB',ss.getId()); migrate_();
+    if(!rows_('Users').some(x=>x[0]==='owner'))addUser_('owner',password,'owner');
+    p.deleteProperty('INITIAL_OWNER_PASSWORD');
+    return 'ตั้งค่าสำเร็จ เข้าสู่ระบบด้วย owner และรหัสผ่านที่ตั้งไว้';
+  });
+}
+function include_(name) { return HtmlService.createHtmlOutputFromFile(name).getContent(); }
+function doGet() { return HtmlService.createTemplateFromFile('Index').evaluate().setTitle('SMART SHOP POS V1.1').addMetaTag('viewport','width=device-width, initial-scale=1, viewport-fit=cover'); }
+// Vercel -> Apps Script only. No arbitrary function dispatch and no credentials in URLs.
+function json_(value){return ContentService.createTextOutput(JSON.stringify(value)).setMimeType(ContentService.MimeType.JSON);}
+function gatewayError_(code,message){const e=Error(message);e.gatewayCode=code;return e;}
+function verifyGateway_(e){
+  const secret=PropertiesService.getScriptProperties().getProperty('API_SHARED_SECRET');
+  if(!secret||secret.length<32)throw gatewayError_('GATEWAY_NOT_CONFIGURED','ยังไม่ได้ตั้งค่าการเชื่อมต่อ API');
+  const raw=e&&e.postData&&e.postData.contents;
+  if(typeof raw!=='string'||raw.length>600000)throw gatewayError_('BAD_REQUEST','คำขอไม่ถูกต้อง');
+  let request;try{request=JSON.parse(raw);}catch(_){throw gatewayError_('BAD_REQUEST','รูปแบบ JSON ไม่ถูกต้อง');}
+  if(!request||typeof request.payload!=='string'||request.payload.length>300000||!Number.isSafeInteger(request.timestamp)||Math.abs(Date.now()-request.timestamp)>300000||typeof request.nonce!=='string'||!/^[a-zA-Z0-9-]{16,80}$/.test(request.nonce)||typeof request.signature!=='string'||!/^[a-f0-9]{64}$/.test(request.signature))throw gatewayError_('GATEWAY_UNAUTHORIZED','คำขอไม่ผ่านการตรวจสอบ');
+  const message=request.timestamp+'.'+request.nonce+'.'+request.payload;
+  const expected=Utilities.computeHmacSha256Signature(message,secret).map(x=>('0'+(x&255).toString(16)).slice(-2)).join('');
+  let diff=0;for(let i=0;i<expected.length;i++)diff|=expected.charCodeAt(i)^request.signature.charCodeAt(i);
+  if(diff)throw gatewayError_('GATEWAY_UNAUTHORIZED','คำขอไม่ผ่านการตรวจสอบ');
+  withLock_(()=>{const cache=CacheService.getScriptCache(),key='api-nonce:'+request.nonce;if(cache.get(key))throw gatewayError_('GATEWAY_UNAUTHORIZED','คำขอนี้ถูกส่งแล้ว');cache.put(key,'1',600);});
+  try{return JSON.parse(request.payload);}catch(_){throw gatewayError_('BAD_REQUEST','ข้อมูลคำขอไม่ถูกต้อง');}
+}
+function doPost(e){
+  try{
+    const request=verifyGateway_(e);
+    const actions={login:[login,2],logout:[logout,1],products:[products,1],lookupProduct:[lookupProduct,2],saveProduct:[saveProduct,2],createSeller:[createSeller,3],checkout:[checkout,2],cancelCheckout:[cancelCheckout,2],report:[report,1],reportUnknown:[reportUnknown,2],unknownBarcodes:[unknownBarcodes,1]};
+    if(!request||!Object.prototype.hasOwnProperty.call(actions,request.action)||!Array.isArray(request.args)||request.args.length!==actions[request.action][1])throw gatewayError_('BAD_REQUEST','คำสั่ง API ไม่ถูกต้อง');
+    const data=actions[request.action][0].apply(null,request.args);
+    return json_({ok:true,data:data===undefined?null:data});
+  }catch(error){return json_({ok:false,error:{code:error.gatewayCode||'API_ERROR',message:String(error.message||'ไม่สามารถดำเนินการได้')}});}
+}
+function hash_(s,p) {return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,s+':'+p).map(x=>('0'+(x&255).toString(16)).slice(-2)).join('');}
+function safe_(v) {return String(v==null?'':v).trim().replace(/^[=+\-@]/,"'$&");}
+function text_(v,max) {const s=String(v==null?'':v).trim();if(s.length>max)throw Error('ข้อความยาวเกินกำหนด');return s;}
+function barcode_(v) {if(v!=null&&typeof v!=='string')throw Error('บาร์โค้ดต้องเป็นข้อความ');return text_(v,256);}
+function num_(v,integer) {const n=Number(v);if(v===''||v==null||!Number.isFinite(n)||n<0||(integer&&!Number.isSafeInteger(n)))throw Error('ข้อมูลตัวเลขไม่ถูกต้อง');return n;}
+function cents_(n){const v=Math.round(num_(n)*100);if(!Number.isSafeInteger(v))throw Error('จำนวนเงินมากเกินกำหนด');return v;}
+function addUser_(u,p,r) {const salt=Utilities.getUuid();sheet_('Users').appendRow([u,salt,hash_(salt,p),r]);}
+function login(u,p) {
+  u=text_(u,30);return withLock_(()=>{
+    const c=CacheService.getScriptCache(),k='login:'+hash_('',u),n=Number(c.get(k)||0);
+    if(n>=8)throw Error('ลองใหม่ใน 15 นาที');
+    const a=rows_('Users').find(x=>x[0]===u);
+    if(!a||a[2]!==hash_(a[1],String(p))){c.put(k,String(n+1),900);throw Error('บัญชีหรือรหัสผ่านไม่ถูกต้อง');}
+    c.remove(k);const t=Utilities.getUuid()+Utilities.getUuid();
+    sheet_('Sessions').appendRow([t,u,a[3],Date.now()+8*3600000]);return {token:t,role:a[3],user:u};
+  });
+}
+function auth_(t,owner) {
+  if(typeof t!=='string'||!t)throw Error('กรุณาเข้าสู่ระบบ');
+  const a=rows_('Sessions').find(x=>x[0]===t&&Number(x[3])>Date.now());
+  if(!a||!['owner','seller'].includes(a[2])||(owner&&a[2]!=='owner'))throw Error('ไม่มีสิทธิ์หรือเซสชันหมดอายุ');
+  const u=rows_('Users').find(x=>x[0]===a[1]);
+  if(!u||u[3]!==a[2])throw Error('บัญชีถูกเปลี่ยนสิทธิ์ กรุณาเข้าสู่ระบบใหม่');return a;
+}
+function logout(t) {auth_(t);return withLock_(()=>{const s=sheet_('Sessions'),a=rows_('Sessions');for(let i=a.length-1;i>=0;i--)if(a[i][0]===t)s.deleteRow(i+2);});}
+function createSeller(t,u,p) {
+  auth_(t,true);u=text_(u,30);if(!/^[a-zA-Z0-9_]{3,30}$/.test(u)||String(p).length<8)throw Error('ชื่อบัญชีภาษาอังกฤษ 3–30 ตัว รหัสผ่านอย่างน้อย 8 ตัว');
+  return withLock_(()=>{auth_(t,true);if(rows_('Users').some(x=>x[0]===u))throw Error('บัญชีซ้ำ');addUser_(u,String(p),'seller');return true;});
+}
+function invalidate_() {PropertiesService.getScriptProperties().setProperty('PRODUCT_VERSION',Utilities.getUuid());}
+function productObjects_() {
+  const v=PropertiesService.getScriptProperties().getProperty('PRODUCT_VERSION')||'initial',key='products:'+v,c=CacheService.getScriptCache();
+  const hit=c.get(key);if(hit)return JSON.parse(hit);
+  const result=rows_('Products').map(x=>({id:String(x[0]),barcode:String(x[1]),name:String(x[2]),price:Number(x[3]),cost:Number(x[4]),stock:Number(x[5]),active:String(x[6]).toLowerCase()==='true',unit:String(x[7]||'ชิ้น'),category:String(x[8]||'ทั่วไป'),image:String(x[9]||''),packSize:Number(x[10])||1,packPrice:x[11]===''||x[11]==null?Number(x[3]):Number(x[11]),lowStock:Number(x[12])||0,updated:String(x[13]||'')}));
+  const data=JSON.stringify(result);if(Utilities.newBlob(data).getBytes().length<95000)c.put(key,data,120);return result;
+}
+function publicProduct_(p,owner) {const {cost,...publicFields}=p;return owner?p:publicFields;}
+function products(t) {const a=auth_(t);return withLock_(()=>{recover_();return productObjects_().filter(p=>a[2]==='owner'||p.active).map(p=>publicProduct_(p,a[2]==='owner'));});}
+function lookupProduct(t,barcode) {const a=auth_(t),b=barcode_(barcode);return withLock_(()=>{recover_();const p=productObjects_().find(p=>p.active&&p.barcode===b&&b);return p?publicProduct_(p,a[2]==='owner'):null;});}
+function saveProduct(t,p) {
+  auth_(t,true);return withLock_(()=>{
+    auth_(t,true);recover_();if(!p||typeof p!=='object')throw Error('ข้อมูลสินค้าไม่ถูกต้อง');
+    const a=rows_('Products'),i=a.findIndex(x=>String(x[0])===p.id),b=barcode_(p.barcode),name=text_(p.name,200);
+    if(!name)throw Error('กรุณาระบุชื่อสินค้า');
+    if(i>=0&&p.expectedStock!=null&&(Number(a[i][5])!==Number(p.expectedStock)||String(a[i][13]||'')!==String(p.expectedUpdated||'')))throw Error('สินค้าเปลี่ยนระหว่างแก้ไข กรุณาโหลดข้อมูลใหม่ก่อนบันทึก');
+    if(b&&a.some((x,j)=>j!==i&&String(x[1])===b))throw Error('บาร์โค้ดซ้ำ');
+    const price=cents_(p.price)/100,cost=cents_(p.cost)/100,stock=num_(p.stock,true),packSize=num_(p.packSize==null?1:p.packSize,true),packPrice=cents_(p.packPrice==null?price:p.packPrice)/100,lowStock=num_(p.lowStock==null?0:p.lowStock,true);
+    if(packSize<1)throw Error('จำนวนต่อแพ็กต้องมากกว่าศูนย์');
+    const image=text_(p.image,70000);if(image&&!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(image)&&!/^https:\/\/[^\s]+$/.test(image))throw Error('รูปภาพต้องเป็น HTTPS หรือรูปที่อัปโหลด');
+    // Sheets cells have a 50,000 character limit. Client compresses uploads below this bound.
+    if(image.length>45000)throw Error('รูปภาพใหญ่เกินไป กรุณาลดขนาด');
+    const id=i<0?Utilities.getUuid():String(a[i][0]),v=[id,safe_(b),safe_(name),price,cost,stock,p.active!==false,safe_(text_(p.unit||'ชิ้น',40)),safe_(text_(p.category||'ทั่วไป',80)),image,packSize,packPrice,lowStock,new Date().toISOString()];
+    if(i>=0&&(Number(a[i][3])!==price||Number(a[i][11]||a[i][3])!==packPrice))sheet_('PriceHistory').appendRow([Utilities.getUuid(),new Date(),id,safe_(auth_(t,true)[1]),Number(a[i][3]),price,Number(a[i][11]||a[i][3]),packPrice]);
+    invalidate_();if(i<0)sheet_('Products').appendRow(v);else sheet_('Products').getRange(i+2,1,1,v.length).setValues([v]);
+    if(b){const reports=rows_('UnknownBarcodes');for(let j=0;j<reports.length;j++)if(String(reports[j][2])===b&&reports[j][4]==='open')sheet_('UnknownBarcodes').getRange(j+2,5).setValue('resolved');}
+    invalidate_();return productObjects_();
+  });
+}
+function reportUnknown(t,barcode) {
+  const a=auth_(t),b=barcode_(barcode);if(!b)throw Error('กรุณาระบุบาร์โค้ด');
+  return withLock_(()=>{if(!rows_('UnknownBarcodes').some(x=>String(x[2])===b&&x[3]===a[1]&&x[4]==='open'))sheet_('UnknownBarcodes').appendRow([Utilities.getUuid(),new Date(),safe_(b),safe_(a[1]),'open']);return true;});
+}
+function unknownBarcodes(t) {auth_(t,true);return rows_('UnknownBarcodes').filter(x=>x[4]==='open').map(x=>({id:String(x[0]),barcode:String(x[2]),seller:String(x[3]),date:new Date(x[1]).toISOString()}));}
+// Durable write-ahead journal: all stock writers/readers share the script lock.
+// Absolute target stocks make replay safe after timeout/crash, including a partially applied sale.
+function recover_() {
+  const sales=rows_('Sales');for(let i=0;i<sales.length;i++)if(sales[i][8]==='pending'){
+    const items=JSON.parse(sales[i][7]),ps=rows_('Products');
+    for(const it of items){const row=ps.findIndex(x=>String(x[0])===it.id);if(row<0)throw Error('กู้คืนบิลไม่สำเร็จ: ไม่พบสินค้า กรุณาติดต่อเจ้าของร้าน');sheet_('Products').getRange(row+2,6).setValue(it.after);}
+    SpreadsheetApp.flush();invalidate_();sheet_('Sales').getRange(i+2,9).setValue('committed');SpreadsheetApp.flush();
+  }
+}
+function checkout(t,o) {
+  auth_(t);return withLock_(()=>{
+    const a=auth_(t);recover_();
+    if(!o||!/^[a-zA-Z0-9-]{16,80}$/.test(o.id))throw Error('เลขบิลผิด');
+    if(!Array.isArray(o.items)||!o.items.length||o.items.length>200||!['cash','transfer'].includes(o.method))throw Error('ข้อมูลบิลผิด');
+    const fingerprint=hash_('',JSON.stringify({items:o.items,method:o.method,cash:o.cash}));
+    const old=rows_('Sales').find(x=>x[0]===o.id);
+    if(old){if(old[8]==='cancelled')throw Error('บิลนี้ถูกยกเลิกแล้ว กรุณาสร้างบิลใหม่');if(old[2]!==a[1]||(old[9]&&old[9]!==fingerprint))throw Error('เลขบิลซ้ำกับรายการอื่น');return {id:old[0],total:Number(old[4]),change:Number(old[6])};}
+    const ps=rows_('Products'),items=[],seen=new Set();let sum=0;
+    for(const it of o.items){
+      const i=ps.findIndex(x=>String(x[0])===it.id),q=num_(it.qty,true),mode=it.mode||'retail',key=it.id+':'+mode;
+      if(i<0||seen.has(key)||q<1||!['retail','pack'].includes(mode)||String(ps[i][6]).toLowerCase()!=='true')throw Error('สินค้าไม่ถูกต้อง');
+      seen.add(key);const x=ps[i],size=mode==='pack'?num_(x[10]||1,true):1,units=q*size;
+      const price=mode==='pack'?(x[11]===''||x[11]==null?Number(x[3]):Number(x[11])):Number(x[3]);
+      if(cents_(price)!==cents_(it.price))throw Error('ราคาเปลี่ยน กรุณารีเฟรชสินค้าแล้วตรวจบิลใหม่');
+      const prior=items.filter(y=>y.id===it.id).reduce((s,y)=>s+y.units,0),before=num_(x[5],true);
+      if(!Number.isSafeInteger(units)||before<prior+units)throw Error('สต๊อกไม่พอ: '+x[2]);
+      sum+=cents_(price)*q;if(!Number.isSafeInteger(sum))throw Error('ยอดขายมากเกินกำหนด');
+      items.push({id:it.id,name:String(x[2]),qty:q,units,mode,price,cost:num_(x[4])*size,before,after:before-prior-units});
+    }
+    // Multiple retail/pack lines for one product must replay the same final target.
+    for(const it of items)it.after=it.before-items.filter(y=>y.id===it.id).reduce((s,y)=>s+y.units,0);
+    const received=o.method==='cash'?cents_(o.cash):sum;if(received<sum)throw Error('เงินไม่พอ');
+    const change=(received-sum)/100;
+    if(JSON.stringify(items).length>45000)throw Error('รายการในบิลมากเกินไป กรุณาแบ่งบิล');
+    sheet_('Sales').appendRow([o.id,new Date(),a[1],o.method,sum/100,received/100,change,JSON.stringify(items),'pending',fingerprint]);
+    SpreadsheetApp.flush();recover_();return {id:o.id,total:sum/100,change};
+  });
+}
+function report(t) {
+  auth_(t,true);return withLock_(()=>{recover_();const tz=db_().getSpreadsheetTimeZone(),day=Utilities.formatDate(new Date(),tz,'yyyy-MM-dd');
+    const r=rows_('Sales').filter(x=>x[8]!=='pending'&&x[8]!=='cancelled'&&x[1] instanceof Date&&Utilities.formatDate(x[1],tz,'yyyy-MM-dd')===day);
+    return {count:r.length,total:r.reduce((s,x)=>s+Number(x[4]),0),cash:r.filter(x=>x[3]==='cash').reduce((s,x)=>s+Number(x[4]),0),transfer:r.filter(x=>x[3]==='transfer').reduce((s,x)=>s+Number(x[4]),0),profit:r.reduce((s,x)=>s+JSON.parse(x[7]).reduce((z,i)=>z+(i.price-i.cost)*i.qty,0),0)};
+  });
+}
+
+// Cancel under the same lock as checkout. A tombstone prevents a delayed request
+// from recording a sale after the user has already cancelled an uncertain retry.
+function cancelCheckout(t,id) {
+  auth_(t);if(!/^[a-zA-Z0-9-]{16,80}$/.test(id))throw Error('เลขบิลผิด');
+  return withLock_(()=>{
+    const a=auth_(t);recover_();const old=rows_('Sales').find(x=>x[0]===id);
+    if(old){if(old[2]!==a[1])throw Error('ไม่มีสิทธิ์จัดการบิลนี้');
+      if(old[8]==='cancelled')return {cancelled:true};
+      return {receipt:{id:old[0],total:Number(old[4]),change:Number(old[6])}};
+    }
+    sheet_('Sales').appendRow([id,new Date(),a[1],'',0,0,0,'[]','cancelled','']);SpreadsheetApp.flush();return {cancelled:true};
+  });
+}

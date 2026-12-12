@@ -1,0 +1,110 @@
+<script>
+class MobileScanner {
+  constructor(onCode) {
+    this.onCode=onCode;this.epoch=0;this.facing='environment';this.stream=null;this.qr=null;this.starting=null;this.timer=null;this.running=false;this.torchOn=false;this.lastError='';this.engine='ยังไม่ได้เปิด';this.audio=null;this.lastCode='';this.lastSeen=0;this.accepting=false;
+    this.video=document.getElementById('scannerVideo');
+  }
+  status(t){document.getElementById('scannerStatus').textContent=t;}
+  async diagnostics(){
+    let permission='เบราว์เซอร์ไม่เปิดเผย',policy='ตรวจสอบไม่ได้';
+    try{permission=(await navigator.permissions.query({name:'camera'})).state;}catch(_){}
+    try{const p=document.permissionsPolicy||document.featurePolicy;if(p)policy=p.allowsFeature('camera')?'อนุญาตตาม policy':'ถูกปิดกั้นตาม policy';}catch(_){}
+    const data={HTTPS:window.isSecureContext?'ใช่':'ไม่ใช่',iframe:window.self!==window.top?'ใช่':'ไม่ใช่',getUserMedia:typeof navigator.mediaDevices?.getUserMedia==='function',BarcodeDetector:'BarcodeDetector' in window,ตัวอ่านสำรอง:typeof Html5Qrcode!=='undefined',สิทธิ์กล้อง:permission,นโยบายกล้อง:policy,ตัวอ่านปัจจุบัน:this.engine,กล้องเปิดสำเร็จ:this.running,ข้อผิดพลาดล่าสุด:this.lastError||'ไม่มี',เบราว์เซอร์:navigator.userAgent};
+    document.getElementById('diagnostics').textContent=Object.entries(data).map(([k,v])=>k+': '+v).join('\n');return data;
+  }
+  unlockAudio(){try{if(!this.audio)this.audio=new(window.AudioContext||window.webkitAudioContext)();this.audio.resume().catch(()=>{});}catch(_){} }
+  beep(){try{const a=this.audio;if(a?.state==='running'){const o=a.createOscillator(),g=a.createGain();o.frequency.value=1200;g.gain.value=.06;o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+.09);}navigator.vibrate?.(60);}catch(_){} }
+  async accept(raw,source='camera'){
+    const code=String(raw||'').trim();if(!code||code.length>256||this.accepting)return;
+    const now=Date.now();
+    // A code held in view stays suppressed; it must disappear for 1.6s or be explicitly re-entered.
+    if(source==='camera'&&code===this.lastCode&&now-this.lastSeen<1600){this.lastSeen=now;return;}
+    this.lastCode=code;this.lastSeen=now;this.accepting=true;
+    try{await this.onCode(code);this.beep();}catch(e){this.status(e.message||String(e));}finally{this.accepting=false;}
+  }
+  async detector(){
+    const formats=['ean_13','ean_8','upc_a','upc_e','code_128','code_39','qr_code'];
+    if(!window.BarcodeDetector)return null;
+    try{const supported=await BarcodeDetector.getSupportedFormats();if(!formats.every(f=>supported.includes(f)))return null;return new BarcodeDetector({formats});}catch(_){return null;}
+  }
+  makeQr(id){
+    if(typeof Html5Qrcode==='undefined')throw Error('โหลดตัวอ่านสำรองไม่สำเร็จ ตรวจสอบอินเทอร์เน็ตแล้วเปิดหน้าใหม่');
+    const f=Html5QrcodeSupportedFormats;
+    return new Html5Qrcode(id,{formatsToSupport:[f.EAN_13,f.EAN_8,f.UPC_A,f.UPC_E,f.CODE_128,f.CODE_39,f.QR_CODE],experimentalFeatures:{useBarCodeDetectorIfSupported:false},verbose:false});
+  }
+  async stopResources(){
+    clearTimeout(this.timer);this.timer=null;this.running=false;
+    if(this.stream){this.stream.getTracks().forEach(t=>t.stop());this.stream=null;}
+    this.video.pause();this.video.srcObject=null;
+    const qr=this.qr;this.qr=null;if(qr){try{if(qr.isScanning)await qr.stop();}catch(_){}try{qr.clear();}catch(_){}}
+    this.torchOn=false;document.getElementById('torch').disabled=true;document.getElementById('torch').textContent='ไฟฉาย';
+  }
+  async stop(){++this.epoch;await this.stopResources();}
+  async start(){
+    this.unlockAudio();const generation=++this.epoch;
+    if(this.starting)await this.starting.catch(()=>{});
+    if(generation!==this.epoch)return;
+    await this.stopResources();
+    const job=this.openCamera(generation);this.starting=job;
+    try{await job;}finally{if(this.starting===job)this.starting=null;}
+  }
+  async openCamera(generation){
+    const current=()=>generation===this.epoch;
+    this.status('กำลังขอสิทธิ์เปิดกล้อง…');
+    try{
+      if(!window.isSecureContext)throw Object.assign(Error('ต้องเปิดผ่าน HTTPS เพื่อใช้กล้อง'),{name:'InsecureContext'});
+      if(!navigator.mediaDevices?.getUserMedia)throw Object.assign(Error('เบราว์เซอร์นี้ไม่มี API เปิดกล้อง ใช้ถ่ายภาพ เลือกภาพ หรือกรอกรหัสแทน'),{name:'UnsupportedCamera'});
+      const policy=document.permissionsPolicy||document.featurePolicy;
+      if(policy&&!policy.allowsFeature('camera'))throw Object.assign(Error('iframe หรือ Permissions Policy ปิดกั้นกล้อง ใช้ถ่ายภาพหรือเลือกภาพแทน'),{name:'PolicyBlocked'});
+      const detector=await this.detector();if(!current())return;
+      this.video.classList.toggle('hidden',!detector);document.getElementById('qrReader').classList.toggle('hidden',!!detector);
+      if(detector){
+        const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:this.facing}}});
+        if(!current()){stream.getTracks().forEach(t=>t.stop());return;}
+        this.stream=stream;this.video.srcObject=stream;await this.video.play();if(!current())return;
+        this.engine='Native BarcodeDetector';this.running=true;
+        const tick=async()=>{
+          if(!current()||!this.stream)return;
+          try{const codes=await detector.detect(this.video);if(!current())return;if(codes.length)await this.accept(codes[0].rawValue);}
+          catch(e){if(current()){
+            // Some implementations expose native formats but fail while detecting video.
+            await this.stopResources();if(!current())return;
+            try{await this.startFallback(generation);this.status('เปิดกล้องแล้ว · ตัวอ่านสำรอง');await this.diagnostics();}
+            catch(fallbackError){if(current()){await this.stopResources();this.cameraError(fallbackError);}}return;
+          }}
+          if(current())this.timer=setTimeout(tick,180);
+        };this.timer=setTimeout(tick,180);
+      }else await this.startFallback(generation);
+      if(!current())return;
+      this.lastError='';this.status('เปิดกล้องแล้ว · '+this.engine);this.updateTorch();await this.diagnostics();
+    }catch(e){if(current()){await this.stopResources();this.cameraError(e);}}
+  }
+  async startFallback(generation){
+    this.video.classList.add('hidden');document.getElementById('qrReader').classList.remove('hidden');
+    const qr=this.makeQr('qrReader');this.qr=qr;
+    await qr.start({facingMode:this.facing},{fps:8},code=>{if(generation===this.epoch)this.accept(code);},()=>{});
+    if(generation!==this.epoch){try{await qr.stop();qr.clear();}catch(_){}return;}
+    this.running=true;this.engine='html5-qrcode / ZXing';this.updateTorch();
+  }
+  cameraError(e){
+    const raw=String(e?.message||e),name=e?.name||raw.match(/(NotAllowedError|PermissionDeniedError|NotFoundError|DevicesNotFoundError|NotReadableError|OverconstrainedError|SecurityError)/)?.[1]||'CameraError';this.lastError=name+': '+raw;
+    const messages={NotAllowedError:'กล้องถูกปฏิเสธสิทธิ์ หรือถูก iframe / Permissions Policy ปิดกั้น กรุณาตรวจสิทธิ์เบราว์เซอร์ หรือใช้ถ่ายภาพ/เลือกภาพแทน',PermissionDeniedError:'ไม่ได้รับอนุญาตให้เปิดกล้อง ตรวจสิทธิ์ในเบราว์เซอร์',NotFoundError:'ไม่พบกล้องบนอุปกรณ์นี้',DevicesNotFoundError:'ไม่พบกล้องบนอุปกรณ์นี้',NotReadableError:'เปิดกล้องไม่ได้ อาจมีแอปอื่นใช้งานอยู่ กรุณาปิดแอปกล้องแล้วลองใหม่',OverconstrainedError:'กล้องไม่รองรับเงื่อนไขที่ขอ ลองสลับกล้อง',SecurityError:'นโยบายความปลอดภัยของเบราว์เซอร์ปิดกั้นกล้อง'};
+    this.status(messages[name]||String(e?.message||e));this.diagnostics();
+  }
+  updateTorch(){try{const caps=this.stream?this.stream.getVideoTracks()[0].getCapabilities():this.qr?.getRunningTrackCapabilities();document.getElementById('torch').disabled=!caps?.torch;}catch(_){document.getElementById('torch').disabled=true;}}
+  async toggleTorch(){try{const next=!this.torchOn;if(this.stream)await this.stream.getVideoTracks()[0].applyConstraints({advanced:[{torch:next}]});else if(this.qr)await this.qr.applyVideoConstraints({advanced:[{torch:next}]});else return;this.torchOn=next;document.getElementById('torch').textContent=next?'ปิดไฟฉาย':'เปิดไฟฉาย';}catch(e){this.lastError='Torch: '+String(e.message||e);this.status('อุปกรณ์ไม่อนุญาตให้ใช้ไฟฉาย');this.diagnostics();}}
+  async file(file){
+    // getUserMedia may remain pending forever if the permission prompt is ignored.
+    // The file reader uses a separate element; late camera streams are stopped by the epoch guard.
+    if(!file)return;await this.stop();const generation=this.epoch;
+    if(generation!==this.epoch)return;
+    if(file.size>15*1024*1024){this.status('ภาพใหญ่เกิน 15 MB กรุณาเลือกรูปขนาดเล็กลง');return;}
+    this.status('กำลังอ่านรหัสจากภาพ…');let qr;
+    try{
+      qr=this.makeQr('fileReader');const code=await qr.scanFile(file,false);if(generation!==this.epoch)return;
+      this.engine='html5-qrcode · รูปภาพ';this.status('อ่านภาพสำเร็จ กดเปิดกล้องเมื่อต้องการสแกนต่อ');await this.accept(code,'image');
+    }catch(e){if(generation===this.epoch){this.lastError='Image: '+String(e?.message||e);this.status('ไม่พบรหัสที่อ่านได้ในภาพ ใช้ภาพชัดเจน เห็นรหัสเต็ม หรือกรอกเอง');}}
+    finally{try{qr?.clear();}catch(_){}this.diagnostics();}
+  }
+}
+</script>

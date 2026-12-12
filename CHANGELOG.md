@@ -1,0 +1,40 @@
+# CHANGELOG
+
+## 1.1.1 — Vercel Frontend + Apps Script API — 2026-12-12
+
+- แยกหน้าเว็บเป็น static Build บน Vercel ด้วย Node.js โดยใช้ UI/Scanner เดิม ไม่ต้องย้ายฐาน Google Sheets
+- เพิ่ม Transport สำหรับ same-origin `/api/rpc` บน Vercel และคง google.script.run สำหรับ HtmlService เดิม
+- เพิ่ม Vercel Function และ Apps Script doPost ที่ตรวจ HMAC-SHA256, timestamp, nonce และ action allowlist ก่อนใช้ Session/Role เดิม
+- เก็บ URL Backend และ API_SHARED_SECRET เฉพาะ server env ไม่ใส่ใน static assets ใช้ no-store และจำกัดขนาดคำขอ/คำตอบ
+- เพิ่ม camera policy แบบ self, CSP และ anti-framing สำหรับหน้า Vercel เพื่อเปิดหน้า Scanner นอก iframe ของ Google
+- เพิ่ม local dev server, Build scripts, vercel.json, .env.example, .gitignore และ lockfile โดยไม่มี production npm dependency เพิ่ม
+- เพิ่ม proxy/gateway/build tests 10 กรณี และเปลี่ยน UI tests ให้ใช้ static Build + HTTP API handler จริง พร้อม security headers และ fixture เฉพาะฝั่ง Google
+- เตรียมคู่มือสำหรับ repository Alphax13/POS-OS และ URL Apps Script ที่ร้านระบุ ยังไม่ได้ push/deploy หรือแก้ project Google จริง
+
+### การย้ายใช้งาน
+
+ต้องเพิ่ม API_SHARED_SECRET ใน Script Properties และ Vercel ให้ตรงกัน แล้วอัปเดต Apps Script Deployment เป็น New version ไม่ต้อง migration เพิ่มจาก schema V1.1 และไม่ต้องรัน setup ซ้ำ ผู้ใช้ต้อง Login ใหม่เมื่อเปลี่ยนจาก origin Apps Script ไป Vercel และจัดการบิลค้างบน origin เดิมก่อนย้าย
+
+## 1.1.0 — 2026-12-12
+
+- แก้การตรวจไม่มี BarcodeDetector แล้วสรุปว่ากล้องไม่รองรับ เพิ่ม Native format detection และ html5-qrcode fallback ทั้งวิดีโอและภาพ
+- เพิ่มหน้าสแกนเต็มจอ กรอบ/เส้นเคลื่อนไหว กล้องหลัง สลับกล้อง ไฟฉายตาม capability เสียง/สั่นตามข้อจำกัดอุปกรณ์ และป้องกันอ่านรหัสเดิมค้างซ้ำ
+- เพิ่ม Diagnostics สาเหตุ permission/policy/อุปกรณ์/HTTPS และ cleanup เมื่อปิดหรือพักหน้าสแกน
+- แยกโหมดเช็กราคาและโหมดขาย มีรายละเอียดสินค้า รูปภาพ จำนวน ปลีก/แพ็ก และเพิ่มอัตโนมัติ
+- เพิ่มรายงานรหัสไม่พบจาก Seller และเพิ่มสินค้าโดย Owner ได้จากหน้าผลลัพธ์
+- ปรับ UI เป็น Emerald/ขาว ใช้ Noto Sans Thai, Lucide, Skeleton, Toast, Sidebar, Bottom navigation และ safe area
+- เพิ่มหมวดหมู่ สินค้าขายบ่อย/ล่าสุดเฉพาะเครื่อง รายการสต๊อกน้อย รูปภาพ หน่วย แพ็ก และปิดการใช้งานสินค้า
+- เพิ่ม PriceHistory, UnknownBarcodes และ Migration แบบเพิ่มต่อท้าย รักษาโครงสร้าง 7 คอลัมน์ Products และ 8 คอลัมน์ Sales เดิม
+- เพิ่ม cache ตาม version ตรวจสิทธิ์ User จริง จำกัดข้อมูล Seller ป้องกัน URL รูปไม่ปลอดภัย และเก็บข้อความอย่างปลอดภัยใน DOM/Sheets
+- เพิ่มสรุปก่อนขาย เก็บบิลค้างใน sessionStorage ใช้ ID เดิมเมื่อ Retry และ journal กู้คืนการเขียนสต๊อกแบบบางส่วน
+- เพิ่มการยกเลิกบิลค้างด้วย tombstone เพื่อป้องกันคำขอที่ล่าช้า และตรวจ stale stock/version ก่อนบันทึกฟอร์มสินค้า
+- เปลี่ยน setup ร้านใหม่ให้ตั้งรหัส owner ผ่าน Script Properties ไม่เขียนรหัสลง Log บัญชีเดิมไม่เปลี่ยนรหัส
+- เพิ่มการทดสอบ Backend, scanner lifecycle และ UI รวมถึงอ่านภาพจริงครบ 7 รูปแบบ
+
+### ขอบเขตการตรวจสอบ
+
+ตรวจบน Node.js และ Chrome headless ในเครื่องพัฒนา ใช้ข้อมูลจำลองเฉพาะ test harness ไม่ได้รันกับ Google Sheets หรือ Deployment จริง ไม่มีการอ้างว่ากล้องจริงบน Android/iPhone ผ่านแล้ว ต้องตรวจรายการใน docs/TEST_CHECKLIST.md ก่อนเปิดใช้งานร้านจริง
+
+## 1.0
+
+ระบบพื้นฐาน: Products, Sales, Users, Sessions, ขายเงินสด/โอน, รายงานรายวัน, Owner/Seller และ Native BarcodeDetector เพียงตัวเดียว สำเนาซอร์สต้นฉบับอยู่ใน Code.v1.0.gs.bak และ Index.v1.0.html.bak

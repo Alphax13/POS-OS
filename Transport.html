@@ -1,0 +1,19 @@
+<script>
+// The same UI works on Vercel and in the original HtmlService deployment.
+window.PosTransport = {
+  get mode(){return window.google?.script?.run ? 'apps-script' : 'vercel';},
+  async call(action,args){
+    if(this.mode==='apps-script')return new Promise((ok,no)=>google.script.run.withSuccessHandler(ok).withFailureHandler(no)[action](...args));
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),55000);
+    try{
+      const response=await fetch('/api/rpc',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',cache:'no-store',signal:controller.signal,body:JSON.stringify({action,args})});
+      let result;try{result=await response.json();}catch(_){throw Error('API ตอบกลับไม่ถูกต้อง กรุณาตรวจการตั้งค่า Vercel');}
+      if(!response.ok||result.ok!==true)throw Error(result.error?.message||'เชื่อมต่อ Backend ไม่สำเร็จ');
+      return result.data;
+    }catch(e){
+      if(e.name==='AbortError')throw Error('รอ Backend นานเกินไป หากกำลังบันทึกบิลให้ลองยืนยันบิลเดิมซ้ำ');
+      throw e;
+    }finally{clearTimeout(timer);}
+  }
+};
+</script>
