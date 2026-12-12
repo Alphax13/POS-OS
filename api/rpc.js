@@ -39,7 +39,11 @@ export function createHandler({env=process.env,fetchImpl=globalThis.fetch,timeou
     if(!body||!Object.hasOwn(ACTIONS,body.action)||!Array.isArray(body.args)||body.args.length!==ACTIONS[body.action])return fail(res,400,'INVALID_ACTION','คำสั่งหรือจำนวนพารามิเตอร์ไม่ถูกต้อง');
     const url=env.GAS_WEB_APP_URL,secret=env.API_SHARED_SECRET;
     if(!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(url||'')||typeof secret!=='string'||secret.length<32)return fail(res,503,'NOT_CONFIGURED','กรุณาตั้งค่า GAS_WEB_APP_URL และ API_SHARED_SECRET บน Vercel');
-    const payload=JSON.stringify({action:body.action,args:body.args}),timestamp=Date.now(),nonce=randomUUID();
+    // Sign an ASCII-only JSON string. Apps Script's default string HMAC encoding
+    // can differ for non-ASCII input; JSON.parse restores Thai and surrogate pairs unchanged.
+    const payload=JSON.stringify({action:body.action,args:body.args}).replace(/[\u0080-\uffff]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
+    if(payload.length>300000)return fail(res,413,'PAYLOAD_TOO_LARGE','ข้อมูลในคำขอมากเกินกำหนด กรุณาลดขนาดข้อมูลหรือแบ่งรายการ');
+    const timestamp=Date.now(),nonce=randomUUID();
     const signature=createHmac('sha256',secret).update(`${timestamp}.${nonce}.${payload}`).digest('hex');
     try{
       const upstream=await fetchImpl(url,{method:'POST',headers:{'Content-Type':'application/json'},redirect:'follow',cache:'no-store',signal:AbortSignal.timeout(timeoutMs),body:JSON.stringify({payload,timestamp,nonce,signature})});

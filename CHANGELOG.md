@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 1.2.2 — ลายเซ็นคำขอภาษาไทย — 2026-12-12
+
+- แก้ Vercel proxy ให้ส่ง payload JSON แบบ ASCII escaped ก่อนลงลายเซ็น เพื่อให้ชื่อสินค้าภาษาไทย/Unicode เข้ากันกับ default string HMAC ของ Apps Script โดยไม่เปลี่ยนข้อมูลที่ JSON.parse คืนให้ Backend
+- ทดสอบกับ Apps Script จริงโดยใช้คำขอเพิ่มสินค้าที่ไม่มี Session: ภาษาไทยแบบเดิมถูกปฏิเสธลายเซ็น แต่แบบ escaped ผ่านไปถึง Authentication ไม่ได้สร้างหรือแก้สินค้า
+- เพิ่ม regression test ภาษาไทย/emoji พร้อมข้อมูลรูปขนาด 44 KB และ charset ที่ไม่รองรับภาษาไทย ไม่ต้องเปลี่ยน Secret หรืออัปเดต Code.gs เพื่อรับ hotfix นี้
+
 ## การตั้งค่า Build
 
 - ล็อก Node.js เป็น 24.x แทน >=22 เพื่อลดคำเตือน Vercel และป้องกันการเปลี่ยน major อัตโนมัติ

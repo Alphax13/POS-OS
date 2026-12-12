@@ -19,6 +19,17 @@ test('proxy signs the exact payload, follows Google redirects and never returns 
   }});
   const res=await invoke(handler);assert.equal(res.statusCode,200);assert.equal(calls,1);assert.equal(res.headers['Cache-Control'],'no-store');assert(!JSON.stringify(res.body).includes(env.API_SHARED_SECRET));
 });
+test('Thai product names and image payload use ASCII wire HMAC while Unicode round-trips exactly',async()=>{
+  const product={name:'สินค้าทดสอบ ภาษาไทย 🛒',image:'data:image/jpeg;base64,'+'AA+/'.repeat(11000),price:'10',cost:'5',stock:'1'};
+  const body={action:'saveProduct',args:['fixture-token',product]};
+  const handler=createHandler({env,fetchImpl:async(_url,options)=>{
+    const request=JSON.parse(options.body);assert([...request.payload].every(c=>c.charCodeAt(0)<128));assert.deepEqual(JSON.parse(request.payload),body);
+    // Simulate an Apps Script default charset that cannot encode Thai.
+    const actual=createHmac('sha256',env.API_SHARED_SECRET).update(`${request.timestamp}.${request.nonce}.${request.payload}`,'latin1').digest('hex');assert.equal(request.signature,actual);
+    return new Response(JSON.stringify({ok:true,data:[]}));
+  }});
+  const res=await invoke(handler,request(body));assert.equal(res.statusCode,200);
+});
 test('proxy rejects methods, foreign origins, invalid content type and non-allowlisted calls before contacting GAS',async()=>{
   const handler=createHandler({env,fetchImpl:()=>{throw Error('must not call');}});
   assert.equal((await invoke(handler,request(undefined,{method:'GET'}))).statusCode,405);

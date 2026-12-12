@@ -22,6 +22,8 @@ PIN ถูกเก็บเป็น salted hash ไม่มี PIN เริ�
 
 ## แก้ข้อผิดพลาด Backend ของร้าน
 
+หาก Login/อ่านข้อมูลได้ แต่เพิ่มสินค้าชื่อภาษาไทยแล้วได้รับข้อความปฏิเสธลายเซ็น ให้ใช้ Vercel source รุ่น 1.2.2 ขึ้นไป ซึ่งส่ง payload JSON แบบ ASCII escaped ก่อนลงลายเซ็น โดย Backend ยังได้ข้อความภาษาไทยเดิม ไม่จำเป็นต้องเปลี่ยน Secret หรือคัดลอก Code.gs ใหม่สำหรับ hotfix นี้ คำขอทดสอบจริงแบบไม่รับรอง Session ยืนยันว่า payload แบบใหม่ผ่านการตรวจลายเซ็นได้
+
 หากได้รับ `GATEWAY_NOT_CONFIGURED` หรือ `GAS_SECRET_NOT_CONFIGURED`: Script Properties ของ Apps Script project ที่ Deploy ยังไม่มี `API_SHARED_SECRET` หรือค่าสั้นกว่า 32 ตัว ไม่ใช่ PIN/รหัสผ่านของผู้ใช้ผิด การตรวจล่าสุดของร้านเชื่อม Backend ผ่านแล้ว และคำขอที่ไม่มี Session ถูกปฏิเสธตามปกติ
 
 ตั้ง `API_SHARED_SECRET` ใน **Project Settings → Script Properties** (ไม่ใช่ User Properties) ให้ตรงกับ Vercel ค่าอยู่หลัง `API_SHARED_SECRET=` ใน .env.local บนเครื่องนี้ หรือเลือกค่าใหม่อย่างน้อย 32 ตัวแล้วตั้งทั้งสองฝั่ง คัดลอกเฉพาะค่า ไม่ใส่ชื่อคีย์ เครื่องหมายคำพูด หรือช่องว่างปิดท้าย
