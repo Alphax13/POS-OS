@@ -19,6 +19,12 @@ function productImage(p){if(!p.image||!(/^https:\/\//.test(p.image)||/^data:imag
 function pendingKey(){return 'pos-pending:'+session.user;}
 function historyKey(){return 'pos-history:'+session.user;}
 function activeProducts(){return ps.filter(p=>p.active);}
+function gtinAlias(code){
+  if(!/^(?:\d{12}|0\d{12})$/.test(code))return null;
+  let sum=0,weight=3;for(let i=code.length-2;i>=0;i--){sum+=Number(code[i])*weight;weight=weight===3?1:3;}
+  if((10-sum%10)%10!==Number(code[code.length-1]))return null;
+  return code.length===12?'0'+code:code.slice(1);
+}
 async function load(){
   const g=$('grid');g.replaceChildren(...Array.from({length:4},()=>el('div','','skeleton')));
   try{ps=await rpc('products',session.token);}catch(e){g.replaceChildren(el('p','โหลดสินค้าไม่สำเร็จ กรุณารีเฟรช','empty'));throw e;}
@@ -89,10 +95,10 @@ const scanner=new MobileScanner(async code=>{
   if(scannerMode==='product'){$('barcode').value=code;await closeScanner();toast('กรอกบาร์โค้ดแล้ว');return;}
   await lookup(code,'scannerResult',scannerMode);
 });
-async function openScanner(mode,diagnosticsOnly=false){if(order){toast('กรุณาจัดการบิลค้างก่อน');return;}await closeScanner();scannerMode=mode;scanner.lastCode='';scanner.lastSeen=0;$('scannerTitle').textContent=mode==='check'?'สแกนเช็กราคา':mode==='product'?'สแกนบาร์โค้ดสินค้า':'สแกนเพื่อขาย';$('autoLabel').classList.toggle('hidden',mode!=='sell');$('scannerResult').replaceChildren();$('scanManual').value='';$('scanner').showModal();scanner.status('กดเปิดกล้อง หรือเลือกภาพ / กรอกรหัส');scanner.unlockAudio();await scanner.diagnostics();if(diagnosticsOnly)$('diagnostics').parentElement.open=true;else await scanner.start();}
+async function openScanner(mode,diagnosticsOnly=false){if(order){toast('กรุณาจัดการบิลค้างก่อน');return;}await closeScanner();scannerMode=mode;scanner.lastCode='';scanner.lastSeen=0;scanner.forceFallback=false;scanner.lastLookupError='';$('lastScan').textContent='';$('scannerTitle').textContent=mode==='check'?'สแกนเช็กราคา':mode==='product'?'สแกนบาร์โค้ดสินค้า':'สแกนเพื่อขาย';$('autoLabel').classList.toggle('hidden',mode!=='sell');$('scannerResult').replaceChildren();$('scanManual').value='';$('scanner').showModal();scanner.status('กดเปิดกล้อง หรือเลือกภาพ / กรอกรหัส');scanner.unlockAudio();await scanner.diagnostics();if(diagnosticsOnly)$('diagnostics').parentElement.open=true;else await scanner.start();}
 async function lookup(code,target,mode){
   code=String(code).trim();if(!code)throw Error('กรุณาระบุบาร์โค้ด');const generation=++lookupGeneration,container=$(target);container.replaceChildren(el('div','','skeleton'));
-  let p;try{p=await rpc('lookupProduct',session.token,code);}catch(e){if(generation===lookupGeneration)container.replaceChildren(el('p',e.message));throw e;}
+  let p;try{p=await rpc('lookupProduct',session.token,code);if(!p&&generation===lookupGeneration){const alias=gtinAlias(code);if(alias)p=await rpc('lookupProduct',session.token,alias);}}catch(e){if(generation===lookupGeneration)container.replaceChildren(el('p','อ่านรหัส '+code+' ได้แล้ว แต่ค้นหาข้อมูลไม่สำเร็จ: '+e.message),button('ลองค้นหารหัสนี้อีกครั้ง',()=>run(()=>lookup(code,target,mode)),'alt'));throw e;}
   if(generation!==lookupGeneration||!session)return;container.replaceChildren();
   if(!p){container.append(el('h3','ไม่พบสินค้าในระบบ'),el('p','บาร์โค้ด: '+code));if(isOwner())container.append(button('เพิ่มสินค้าใหม่',async()=>{await closeScanner();resetProduct();$('barcode').value=code;page('manage');}));else container.append(button('แจ้งเจ้าของร้าน',()=>run(async()=>{await rpc('reportUnknown',session.token,code);toast('ส่งรายการให้เจ้าของร้านแล้ว');}),'alt'));return;}
   const idx=ps.findIndex(x=>x.id===p.id);if(idx>=0)ps[idx]=p;else ps.push(p);
@@ -105,8 +111,9 @@ async function lookup(code,target,mode){
 }
 $('scan').onclick=()=>openScanner('sell').catch(e=>msg(e.message));$('priceScan').onclick=()=>openScanner('check').catch(e=>msg(e.message));$('productScan').onclick=()=>openScanner('product').catch(e=>msg(e.message));$('diagnosticBtn').onclick=()=>openScanner('check',true).catch(e=>msg(e.message));
 $('closeScanner').onclick=closeScanner;$('scanner').addEventListener('cancel',e=>{e.preventDefault();closeScanner();});$('startCamera').onclick=()=>scanner.start();$('switchCamera').onclick=()=>{scanner.facing=scanner.facing==='environment'?'user':'environment';scanner.start();};$('torch').onclick=()=>scanner.toggleTorch();
+$('retryDecoder').onclick=()=>scanner.retryDecoder();let cameraZoomTimer;$('cameraZoom').oninput=()=>{clearTimeout(cameraZoomTimer);const value=$('cameraZoom').value;cameraZoomTimer=setTimeout(()=>scanner.setZoom(value),120);};
 $('chooseImage').onclick=()=>{scanner.unlockAudio();$('scanImage').click();};$('takeImage').onclick=()=>{scanner.unlockAudio();$('captureImage').click();};
-for(const id of ['scanImage','captureImage'])$(id).onchange=async()=>{const file=$(id).files[0];$(id).value='';const controls=['startCamera','switchCamera','chooseImage','takeImage'];controls.forEach(k=>$(k).disabled=true);try{await scanner.file(file);}finally{controls.forEach(k=>$(k).disabled=false);}};
+for(const id of ['scanImage','captureImage'])$(id).onchange=async()=>{const file=$(id).files[0];$(id).value='';const controls=['startCamera','switchCamera','chooseImage','takeImage','retryDecoder'];controls.forEach(k=>$(k).disabled=true);try{await scanner.file(file);}finally{controls.forEach(k=>$(k).disabled=false);}};
 $('manualFocus').onclick=()=>{$('scanManual').focus();$('scanManual').scrollIntoView({block:'center',behavior:'smooth'});};
 $('scanManualForm').onsubmit=e=>{e.preventDefault();scanner.accept($('scanManual').value,'manual');$('scanManual').select();};
 $('priceForm').onsubmit=e=>{e.preventDefault();run(()=>lookup($('priceCode').value,'priceResult','check'));};

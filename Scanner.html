@@ -1,7 +1,7 @@
 <script>
 class MobileScanner {
   constructor(onCode) {
-    this.onCode=onCode;this.epoch=0;this.facing='environment';this.stream=null;this.qr=null;this.starting=null;this.timer=null;this.running=false;this.torchOn=false;this.lastError='';this.engine='ยังไม่ได้เปิด';this.audio=null;this.lastCode='';this.lastSeen=0;this.accepting=false;
+    this.onCode=onCode;this.epoch=0;this.facing='environment';this.stream=null;this.qr=null;this.starting=null;this.timer=null;this.running=false;this.torchOn=false;this.lastError='';this.lastLookupError='';this.engine='ยังไม่ได้เปิด';this.audio=null;this.lastCode='';this.lastSeen=0;this.accepting=false;this.forceFallback=false;this.lastDecodedAt=0;
     this.video=document.getElementById('scannerVideo');
   }
   status(t){document.getElementById('scannerStatus').textContent=t;}
@@ -9,35 +9,62 @@ class MobileScanner {
     let permission='เบราว์เซอร์ไม่เปิดเผย',policy='ตรวจสอบไม่ได้';
     try{permission=(await navigator.permissions.query({name:'camera'})).state;}catch(_){}
     try{const p=document.permissionsPolicy||document.featurePolicy;if(p)policy=p.allowsFeature('camera')?'อนุญาตตาม policy':'ถูกปิดกั้นตาม policy';}catch(_){}
-    const data={HTTPS:window.isSecureContext?'ใช่':'ไม่ใช่',iframe:window.self!==window.top?'ใช่':'ไม่ใช่',getUserMedia:typeof navigator.mediaDevices?.getUserMedia==='function',BarcodeDetector:'BarcodeDetector' in window,ตัวอ่านสำรอง:typeof Html5Qrcode!=='undefined',สิทธิ์กล้อง:permission,นโยบายกล้อง:policy,ตัวอ่านปัจจุบัน:this.engine,กล้องเปิดสำเร็จ:this.running,ข้อผิดพลาดล่าสุด:this.lastError||'ไม่มี',เบราว์เซอร์:navigator.userAgent};
+    const settings=this.videoTrack()?.getSettings?.()||{};
+    const data={HTTPS:window.isSecureContext?'ใช่':'ไม่ใช่',iframe:window.self!==window.top?'ใช่':'ไม่ใช่',getUserMedia:typeof navigator.mediaDevices?.getUserMedia==='function',BarcodeDetector:'BarcodeDetector' in window,ตัวอ่านสำรอง:typeof Html5Qrcode!=='undefined',สิทธิ์กล้อง:permission,นโยบายกล้อง:policy,ตัวอ่านปัจจุบัน:this.engine,กล้องเปิดสำเร็จ:this.running,ความละเอียด:settings.width&&settings.height?settings.width+' × '+settings.height:'เบราว์เซอร์ไม่เปิดเผย',โฟกัส:settings.focusMode||'เบราว์เซอร์ไม่เปิดเผย',ซูม:settings.zoom??'ไม่รองรับ',ข้อผิดพลาดกล้อง:this.lastError||'ไม่มี',ข้อผิดพลาดค้นหาสินค้า:this.lastLookupError||'ไม่มี',เบราว์เซอร์:navigator.userAgent};
     document.getElementById('diagnostics').textContent=Object.entries(data).map(([k,v])=>k+': '+v).join('\n');return data;
   }
   unlockAudio(){try{if(!this.audio)this.audio=new(window.AudioContext||window.webkitAudioContext)();this.audio.resume().catch(()=>{});}catch(_){} }
   beep(){try{const a=this.audio;if(a?.state==='running'){const o=a.createOscillator(),g=a.createGain();o.frequency.value=1200;g.gain.value=.06;o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+.09);}navigator.vibrate?.(60);}catch(_){} }
   async accept(raw,source='camera'){
-    const code=String(raw||'').trim();if(!code||code.length>256||this.accepting)return;
+    const code=String(raw||'').trim();if(!code||code.length>256)return;this.lastDecodedAt=Date.now();if(this.accepting)return;
     const now=Date.now();
     // A code held in view stays suppressed; it must disappear for 1.6s or be explicitly re-entered.
     if(source==='camera'&&code===this.lastCode&&now-this.lastSeen<1600){this.lastSeen=now;return;}
-    this.lastCode=code;this.lastSeen=now;this.accepting=true;
-    try{await this.onCode(code);this.beep();}catch(e){this.status(e.message||String(e));}finally{this.accepting=false;}
+    this.lastCode=code;this.lastSeen=now;this.accepting=true;this.lastLookupError='';const generation=this.epoch,label=source==='image'?'อ่านภาพสำเร็จ':'อ่านรหัสได้แล้ว';
+    document.getElementById('lastScan').textContent='อ่านได้: '+code;
+    this.status(label+' · กำลังค้นหาข้อมูลสินค้า…');this.beep();
+    try{await this.onCode(code);if(generation===this.epoch)this.status(label+' · พร้อมสแกนรายการถัดไป');}
+    catch(e){if(generation===this.epoch){this.lastLookupError=e.message||String(e);this.status('อ่านรหัสได้แล้ว แต่ค้นหาสินค้าไม่สำเร็จ: '+this.lastLookupError);this.diagnostics();}}
+    finally{this.accepting=false;}
   }
   async detector(){
     const formats=['ean_13','ean_8','upc_a','upc_e','code_128','code_39','qr_code'];
     if(!window.BarcodeDetector)return null;
-    try{const supported=await BarcodeDetector.getSupportedFormats();if(!formats.every(f=>supported.includes(f)))return null;return new BarcodeDetector({formats});}catch(_){return null;}
+    try{const supported=await BarcodeDetector.getSupportedFormats();if(!formats.every(f=>supported.includes(f)))return null;return new BarcodeDetector({formats:[...formats,...['code_93','itf','codabar','data_matrix','pdf417'].filter(f=>supported.includes(f))]});}catch(_){return null;}
   }
   makeQr(id){
     if(typeof Html5Qrcode==='undefined')throw Error('โหลดตัวอ่านสำรองไม่สำเร็จ ตรวจสอบอินเทอร์เน็ตแล้วเปิดหน้าใหม่');
     const f=Html5QrcodeSupportedFormats;
-    return new Html5Qrcode(id,{formatsToSupport:[f.EAN_13,f.EAN_8,f.UPC_A,f.UPC_E,f.CODE_128,f.CODE_39,f.QR_CODE],experimentalFeatures:{useBarCodeDetectorIfSupported:false},verbose:false});
+    return new Html5Qrcode(id,{formatsToSupport:[f.EAN_13,f.EAN_8,f.UPC_A,f.UPC_E,f.CODE_128,f.CODE_39,f.ITF,f.DATA_MATRIX,f.PDF_417,f.QR_CODE].filter(Number.isInteger),useBarCodeDetectorIfSupported:false,experimentalFeatures:{useBarCodeDetectorIfSupported:false},verbose:false});
   }
+  cameraConstraints(){return {facingMode:{ideal:this.facing},width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:24}};}
+  videoTrack(){return this.stream?.getVideoTracks?.()[0]||document.getElementById('qrReader').querySelector?.('video')?.srcObject?.getVideoTracks?.()[0]||null;}
+  capabilities(){try{return this.videoTrack()?.getCapabilities?.()||this.qr?.getRunningTrackCapabilities?.()||{};}catch(_){return {};}}
+  async applyVideo(constraints){const track=this.videoTrack();if(track)await track.applyConstraints(constraints);else if(this.qr)await this.qr.applyVideoConstraints(constraints);}
+  async configureCamera(){
+    const generation=this.epoch,caps=this.capabilities();
+    if(Array.isArray(caps.focusMode)&&caps.focusMode.includes('continuous')){try{await this.applyVideo({advanced:[{focusMode:'continuous'}]});}catch(_){}}
+    if(generation!==this.epoch)return;
+    const zoom=caps.zoom,control=document.getElementById('cameraZoom'),box=document.getElementById('zoomBox');
+    const available=zoom&&Number.isFinite(zoom.min)&&Number.isFinite(zoom.max)&&zoom.max>zoom.min;
+    box.classList.toggle('hidden',!available);
+    if(available){control.min=zoom.min;control.max=Math.min(zoom.max,Math.max(zoom.min,3));control.step=zoom.step>0?zoom.step:0.1;control.value=this.videoTrack()?.getSettings?.().zoom??zoom.min;document.getElementById('zoomValue').textContent=Number(control.value).toFixed(1)+'×';}
+    this.updateTorch();
+  }
+  async setZoom(value){
+    if(!this.running)return;const generation=this.epoch,caps=this.capabilities(),n=Number(value);
+    if(!caps.zoom||!Number.isFinite(n)||n<caps.zoom.min||n>caps.zoom.max)return;
+    try{await this.applyVideo({advanced:[{zoom:n}]});if(generation===this.epoch){document.getElementById('zoomValue').textContent=n.toFixed(1)+'×';this.diagnostics();}}
+    catch(e){if(generation===this.epoch)this.status('อุปกรณ์ไม่อนุญาตให้ซูม ลองปรับระยะห่างจากสินค้า');}
+  }
+  async retryDecoder(){this.forceFallback=true;return this.start();}
   async stopResources(){
     clearTimeout(this.timer);this.timer=null;this.running=false;
     if(this.stream){this.stream.getTracks().forEach(t=>t.stop());this.stream=null;}
     this.video.pause();this.video.srcObject=null;
     const qr=this.qr;this.qr=null;if(qr){try{if(qr.isScanning)await qr.stop();}catch(_){}try{qr.clear();}catch(_){}}
     this.torchOn=false;document.getElementById('torch').disabled=true;document.getElementById('torch').textContent='ไฟฉาย';
+    document.getElementById('zoomBox').classList.add('hidden');
   }
   async stop(){++this.epoch;await this.stopResources();}
   async start(){
@@ -56,16 +83,18 @@ class MobileScanner {
       if(!navigator.mediaDevices?.getUserMedia)throw Object.assign(Error('เบราว์เซอร์นี้ไม่มี API เปิดกล้อง ใช้ถ่ายภาพ เลือกภาพ หรือกรอกรหัสแทน'),{name:'UnsupportedCamera'});
       const policy=document.permissionsPolicy||document.featurePolicy;
       if(policy&&!policy.allowsFeature('camera'))throw Object.assign(Error('iframe หรือ Permissions Policy ปิดกั้นกล้อง ใช้ถ่ายภาพหรือเลือกภาพแทน'),{name:'PolicyBlocked'});
-      const detector=await this.detector();if(!current())return;
+      const detector=this.forceFallback?null:await this.detector();if(!current())return;
       this.video.classList.toggle('hidden',!detector);document.getElementById('qrReader').classList.toggle('hidden',!!detector);
       if(detector){
-        const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:this.facing}}});
+        const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:this.cameraConstraints()});
         if(!current()){stream.getTracks().forEach(t=>t.stop());return;}
         this.stream=stream;this.video.srcObject=stream;await this.video.play();if(!current())return;
+        await this.configureCamera();if(!current())return;this.lastDecodedAt=Date.now();
         this.engine='Native BarcodeDetector';this.running=true;
         const tick=async()=>{
           if(!current()||!this.stream)return;
-          try{const codes=await detector.detect(this.video);if(!current())return;if(codes.length)await this.accept(codes[0].rawValue);}
+          try{const codes=await detector.detect(this.video);if(!current())return;if(codes.length)await this.accept(codes[0].rawValue);
+            else if(Date.now()-this.lastDecodedAt>6000&&typeof Html5Qrcode!=='undefined'){this.status('ยังไม่พบรหัส กำลังลองตัวอ่านสำรอง…');await this.retryDecoder();return;}}
           catch(e){if(current()){
             // Some implementations expose native formats but fail while detecting video.
             await this.stopResources();if(!current())return;
@@ -82,8 +111,9 @@ class MobileScanner {
   async startFallback(generation){
     this.video.classList.add('hidden');document.getElementById('qrReader').classList.remove('hidden');
     const qr=this.makeQr('qrReader');this.qr=qr;
-    await qr.start({facingMode:this.facing},{fps:8},code=>{if(generation===this.epoch)this.accept(code);},()=>{});
+    await qr.start({facingMode:this.facing},{fps:10,videoConstraints:this.cameraConstraints()},code=>{if(generation===this.epoch)this.accept(code);},()=>{});
     if(generation!==this.epoch){try{await qr.stop();qr.clear();}catch(_){}return;}
+    await this.configureCamera();if(generation!==this.epoch)return;
     this.running=true;this.engine='html5-qrcode / ZXing';this.updateTorch();
   }
   cameraError(e){
@@ -91,7 +121,7 @@ class MobileScanner {
     const messages={NotAllowedError:'กล้องถูกปฏิเสธสิทธิ์ หรือถูก iframe / Permissions Policy ปิดกั้น กรุณาตรวจสิทธิ์เบราว์เซอร์ หรือใช้ถ่ายภาพ/เลือกภาพแทน',PermissionDeniedError:'ไม่ได้รับอนุญาตให้เปิดกล้อง ตรวจสิทธิ์ในเบราว์เซอร์',NotFoundError:'ไม่พบกล้องบนอุปกรณ์นี้',DevicesNotFoundError:'ไม่พบกล้องบนอุปกรณ์นี้',NotReadableError:'เปิดกล้องไม่ได้ อาจมีแอปอื่นใช้งานอยู่ กรุณาปิดแอปกล้องแล้วลองใหม่',OverconstrainedError:'กล้องไม่รองรับเงื่อนไขที่ขอ ลองสลับกล้อง',SecurityError:'นโยบายความปลอดภัยของเบราว์เซอร์ปิดกั้นกล้อง'};
     this.status(messages[name]||String(e?.message||e));this.diagnostics();
   }
-  updateTorch(){try{const caps=this.stream?this.stream.getVideoTracks()[0].getCapabilities():this.qr?.getRunningTrackCapabilities();document.getElementById('torch').disabled=!caps?.torch;}catch(_){document.getElementById('torch').disabled=true;}}
+  updateTorch(){document.getElementById('torch').disabled=!this.capabilities().torch;}
   async toggleTorch(){try{const next=!this.torchOn;if(this.stream)await this.stream.getVideoTracks()[0].applyConstraints({advanced:[{torch:next}]});else if(this.qr)await this.qr.applyVideoConstraints({advanced:[{torch:next}]});else return;this.torchOn=next;document.getElementById('torch').textContent=next?'ปิดไฟฉาย':'เปิดไฟฉาย';}catch(e){this.lastError='Torch: '+String(e.message||e);this.status('อุปกรณ์ไม่อนุญาตให้ใช้ไฟฉาย');this.diagnostics();}}
   async file(file){
     // getUserMedia may remain pending forever if the permission prompt is ignored.

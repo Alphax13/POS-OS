@@ -1,5 +1,15 @@
 # SMART SHOP POS — Vercel + Google Apps Script
 
+## ปรับปรุงสแกน 1.2.3
+
+- ขอภาพกล้อง 1920×1080 แบบ ideal เปิดโฟกัสต่อเนื่องและแสดงซูมเฉพาะเมื่ออุปกรณ์รายงานว่ารองรับ ความละเอียดจริงดูได้ใน Diagnostics
+- ถ้า Native เปิดได้แต่ไม่อ่านรหัสนานกว่า 6 วินาที จะลอง html5-qrcode ให้ หรือกดปุ่มลองตัวอ่านอื่นได้ ไม่ต้องปิดหน้าสแกนเอง
+- แสดงรหัสและส่งเสียงทันทีที่อ่านได้ แยกข้อความค้นหาสินค้าล้มเหลว พร้อมลองค้นหาซ้ำโดยไม่ต้องสแกนใหม่
+- อ่านภาพโดยไม่บังคับย่อลงเหลือ 300 พิกเซล ทดสอบตัวอ่านจริงครบ 10 รูปแบบ: EAN-13/EAN-8/UPC-A/UPC-E/Code128/Code39/QR/ITF/Data Matrix/PDF417
+- ถ้าค้นหารหัสตรงตัวไม่พบ จะลอง UPC-A 12 หลัก ↔ EAN-13 ที่เติมศูนย์นำหน้าเฉพาะรหัส GTIN ที่ checksum ถูกต้อง ไม่แก้บาร์โค้ดที่จัดเก็บในชีต
+
+การปรับปรุงนี้เป็น Frontend ไม่ต้องคัดลอก Code.gs ใหม่ ต้องทดสอบซ้ำบนมือถือและบาร์โค้ดชิ้นที่อ่านยากจริง ภาพเบลอ แสงสะท้อน หรือรหัสเสียหายอาจยังอ่านไม่ได้
+
 ## V1.2: เข้าสู่ระบบด้วย PIN 4 หลัก
 
 Login ด้วย PIN อย่างเดียว ไม่มีช่องชื่อผู้ใช้ PIN แต่ละบัญชีต้องไม่ซ้ำ เก็บเป็น salted hash และคงสิทธิ์ Owner/Seller เดิม ผิดครบ 5 ครั้งภายใน 15 นาทีจะพัก Login ทั้งร้าน 15 นาที เจ้าของร้านตั้ง PIN ให้คนขายเดิมหรือสร้างบัญชีใหม่ได้จากเมนูเพิ่มเติม
@@ -65,7 +75,7 @@ npm run build
 npm test
 ```
 
-`npm test` ตรวจ Backend 22 กรณี, Scanner lifecycle 7 กรณี และ Vercel proxy/gateway/build 11 กรณี ไม่เชื่อมฐานจริง
+`npm test` ตรวจ Backend 22 กรณี, Scanner lifecycle 10 กรณี และ Vercel proxy/gateway/build 12 กรณี ไม่เชื่อมฐานจริง
 
 ทดสอบ UI บน Chrome ที่ติดตั้งในเครื่อง โดยใช้ dependency ในโฟลเดอร์ทดสอบชั่วคราว:
 
@@ -75,7 +85,7 @@ $env:QA_NODE_MODULES="$env:TEMP\smartshop-qa\node_modules"
 npm run test:ui
 ```
 
-UI test ใช้ static Build จริง + Vercel handler จริงบน local HTTP server พร้อม CSP/Permissions Policy ตาม vercel.json แยก fixture เฉพาะฝั่ง Google ออกจากข้อมูลร้านจริง ทดสอบไม่มี google.script.run, PIN-only Login ทั้ง Owner/Seller, ตั้ง PIN ให้คนขายเดิม, เช็กราคา/ขาย/Retry และอ่านภาพบาร์โค้ดจริงครบ 7 รูปแบบ ภาพหน้าจออยู่ `%TEMP%\smartshop-qa-evidence`
+UI test ใช้ static Build จริง + Vercel handler จริงบน local HTTP server พร้อม CSP/Permissions Policy ตาม vercel.json แยก fixture เฉพาะฝั่ง Google ออกจากข้อมูลร้านจริง ทดสอบไม่มี google.script.run, PIN-only Login ทั้ง Owner/Seller, ตั้ง PIN ให้คนขายเดิม, เช็กราคา/ขาย/Retry, อ่านภาพบาร์โค้ดจริงครบ 10 รูปแบบ และอ่านเฟรม MediaStream จำลองผ่านตัวอ่านจริงพร้อมหยุด track เมื่อปิด ภาพหน้าจออยู่ `%TEMP%\smartshop-qa-evidence`
 
 ## ใช้งานร้าน
 
